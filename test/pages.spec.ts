@@ -1,0 +1,274 @@
+/* eslint-disable vue/one-component-per-file */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import type { VueWrapper } from '@vue/test-utils';
+import { defineComponent, h } from 'vue';
+import type { PluginAPI } from '@tak-ps/cloudtak';
+
+const nav = vi.hoisted(() => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    route: { params: { uid: 'c1' } as Record<string, string>, query: {} as Record<string, string> },
+}));
+
+vi.mock('vue-router', () => ({
+    useRoute: () => nav.route,
+    useRouter: () => ({ push: nav.push, replace: nav.replace, back: vi.fn() }),
+}));
+
+vi.mock('../lib/host.ts', () => ({
+    host: { origin: () => 'https://cot.test', token: async () => 'tok', fetch: vi.fn() },
+    saveBlob: vi.fn(),
+}));
+
+// The host menu template: a pass-through that shows its slots
+vi.mock('../../../src/components/CloudTAK/util/MenuTemplate.vue', () => ({
+    default: defineComponent({
+        name: 'MenuTemplate',
+        props: { name: { type: String, default: '' } },
+        setup(props, { slots }) {
+            return () => h('div', { 'data-test': 'menu', 'data-name': props.name }, [slots.buttons?.(), slots.default?.()]);
+        },
+    }),
+}));
+
+vi.mock('../../../src/components/CloudTAK/util/StandardItem.vue', () => ({
+    default: defineComponent({
+        name: 'StandardItem',
+        setup(_props, { slots, attrs }) {
+            return () => h('div', { 'data-test': 'item', onClick: attrs.onClick as () => void }, slots.default?.());
+        },
+    }),
+}));
+
+import ChecklistPage from '../lib/ChecklistPage.vue';
+import ChecklistsPage from '../lib/ChecklistsPage.vue';
+import { RelayError } from '../lib/relay.ts';
+import type ExCheckRelay from '../lib/relay.ts';
+import type { Checklist, ChecklistTask } from '../lib/types.ts';
+import { checklist } from './fixtures.ts';
+
+function stubApi(callsign = 'SAM'): PluginAPI {
+    return {
+        missions: {
+            subscribed: () => ({
+                subscribe: (fn: (list: unknown[]) => void) => {
+                    fn([{ guid: 'g1', name: 'Op Kauri', writable: true }]);
+                    return { unsubscribe: () => undefined };
+                },
+            }),
+        },
+        profile: { get: async () => callsign },
+    } as unknown as PluginAPI;
+}
+
+type Relay = {
+    [K in 'checklist' | 'task' | 'putTask' | 'active' | 'templates' | 'progress' | 'deleteTemplate']: ReturnType<typeof vi.fn>;
+};
+
+function stubRelay(list: Checklist = checklist()): Relay & ExCheckRelay {
+    const relay: Relay = {
+        checklist: vi.fn(async () => structuredClone(list)),
+        task: vi.fn(async (_checklist: string, uid: string) => structuredClone(list.tasks.find(t => t.uid === uid) as ChecklistTask)),
+        putTask: vi.fn(async () => ({ created: false })),
+        active: vi.fn(async () => [list.details]),
+        templates: vi.fn(async () => [{ uid: 'tpl', name: 'Cordon and Evacuation', description: '', creator: 'ALEX-IC', created: '2026-12-01T10:00:00.000Z' }]),
+        progress: vi.fn(async () => ({ uid: 'c1', name: list.details.name, total: 5, done: 2, overdue: 1, read: '2026-12-12T10:00:00.000Z' })),
+        deleteTemplate: vi.fn(async () => undefined),
+    };
+    return relay as Relay & ExCheckRelay;
+}
+
+let wrapper: VueWrapper | undefined;
+
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(new Date('2026-12-12T10:30:00.000Z'));
+    nav.push.mockClear();
+    nav.replace.mockClear();
+    nav.route.params = { uid: 'c1' };
+});
+
+afterEach(() => {
+    wrapper?.unmount();
+    wrapper = undefined;
+    vi.useRealTimers();
+});
+
+async function mountChecklist(relay: ExCheckRelay, api = stubApi()): Promise<VueWrapper> {
+    wrapper = mount(ChecklistPage, { props: { api, relay } });
+    await flushPromises();
+    return wrapper;
+}
+
+const cards = (w: VueWrapper) => w.findAll('.task');
+const card = (w: VueWrapper, text: string) => {
+    const found = cards(w).find(c => c.text().includes(text));
+    if (!found) throw new Error(`No task with "${text}"`);
+    return found;
+};
+
+describe('the checklist page', () => {
+    it('shows the checklist, its progress and its tasks under their headings', async () => {
+        const w = await mountChecklist(stubRelay());
+
+        expect(w.find('[data-test="menu"]').attributes('data-name')).toBe('Waimakariri cordon');
+        expect(w.text()).toContain('2/5');
+        expect(w.text()).toContain('2 overdue');
+        expect(w.text()).toContain('Op Kauri');
+        expect(w.text()).toContain('Phase 1');
+        expect(w.text()).toContain('Phase 2');
+        expect(cards(w)).toHaveLength(5);
+    });
+
+    it('completes a task: reads it first, then sends the whole task with the callsign of the user', async () => {
+        const relay = stubRelay();
+        const w = await mountChecklist(relay);
+
+        await card(w, 'Register residents').find('button.check').trigger('click');
+        await flushPromises();
+
+        expect(relay.task).toHaveBeenCalledWith('c1', 't3');
+        expect(relay.putTask).toHaveBeenCalledTimes(1);
+        const [checklistUid, sent] = relay.putTask.mock.calls[0] as [string, ChecklistTask];
+        expect(checklistUid).toBe('c1');
+        expect(sent).toMatchObject({
+            uid: 't3',
+            status: 'Complete (late)',
+            completeBy: 'SAM',
+            values: ['Register residents', 'NZTA', 'T+00:45'],
+            number: 4,
+        });
+        expect(sent.completeDTG).toBe('2026-12-12T10:30:00.000Z');
+        expect(w.text()).toContain('3/5');
+    });
+
+    it('reopens a task that is done', async () => {
+        const relay = stubRelay();
+        const w = await mountChecklist(relay);
+
+        await card(w, 'Close the bridge').find('button.check').trigger('click');
+        await flushPromises();
+
+        const sent = relay.putTask.mock.calls[0][1] as ChecklistTask;
+        expect(sent.status).toBe('Pending');
+        expect('completeBy' in sent).toBe(false);
+        expect(w.text()).toContain('1/5');
+    });
+
+    it('does not overwrite a task that someone else changed, and says so', async () => {
+        const relay = stubRelay();
+        relay.task.mockImplementation(async (_c: string, uid: string) => {
+            const current = structuredClone(checklist().tasks.find(t => t.uid === uid) as ChecklistTask);
+            return { ...current, status: 'Complete' as const, completeBy: 'DAVE', completeDTG: '2026-12-12T10:29:00.000Z' };
+        });
+        const w = await mountChecklist(relay);
+
+        await card(w, 'Register residents').find('button.check').trigger('click');
+        await flushPromises();
+
+        expect(relay.putTask).not.toHaveBeenCalled();
+        expect(w.find('[role="status"]').text()).toContain('was changed by someone else');
+        // The task shows what the server has
+        expect(card(w, 'Register residents').text()).toContain('DAVE');
+        expect(w.text()).toContain('3/5');
+    });
+
+    it('puts a task back and shows the error when the save fails', async () => {
+        const relay = stubRelay();
+        relay.putTask.mockRejectedValue(new RelayError(502, 'The TAK Server could not complete the task'));
+        const w = await mountChecklist(relay);
+
+        await card(w, 'Register residents').find('button.check').trigger('click');
+        await flushPromises();
+
+        expect(w.text()).toContain('The TAK Server could not complete the task');
+        expect(w.text()).toContain('2/5');
+    });
+
+    it('says the checklist was stopped when the server no longer has it', async () => {
+        const relay = stubRelay();
+        relay.checklist.mockRejectedValue(new RelayError(404, 'The checklist was not found on the TAK Server'));
+        const w = await mountChecklist(relay);
+
+        expect(w.text()).toContain('This checklist was stopped');
+        await w.find('button.btn-primary').trigger('click');
+        expect(nav.replace).toHaveBeenCalledWith({ name: 'home-menu-plugin-excheck' });
+    });
+
+    it('reads the checklist again on a timer and keeps what is shown when that fails', async () => {
+        const relay = stubRelay();
+        const w = await mountChecklist(relay);
+        expect(relay.checklist).toHaveBeenCalledTimes(1);
+
+        vi.advanceTimersByTime(20000);
+        await flushPromises();
+        expect(relay.checklist).toHaveBeenCalledTimes(2);
+
+        relay.checklist.mockRejectedValue(new RelayError(0, 'The server could not be reached'));
+        vi.advanceTimersByTime(20000);
+        await flushPromises();
+        expect(cards(w)).toHaveLength(5);
+        expect(w.text()).toContain('Could not refresh');
+    });
+
+    it('stops reading when the page is closed', async () => {
+        const relay = stubRelay();
+        const w = await mountChecklist(relay);
+        w.unmount();
+        wrapper = undefined;
+
+        vi.advanceTimersByTime(60000);
+        await flushPromises();
+        expect(relay.checklist).toHaveBeenCalledTimes(1);
+    });
+
+    it('filters the tasks', async () => {
+        const w = await mountChecklist(stubRelay());
+
+        const pills = w.findAll('label').filter(l => /^(All|Open|Overdue|Done) \d/.test(l.text()));
+        expect(pills.map(p => p.text())).toEqual(['All 5', 'Open 3', 'Overdue 2', 'Done 2']);
+
+        await w.find(`#${pills[2].attributes('for')}`).trigger('click');
+        expect(cards(w).map(c => c.text()).join(' ')).toContain('Register residents');
+        expect(cards(w)).toHaveLength(2);
+    });
+});
+
+describe('the checklists page', () => {
+    it('lists the active checklists with progress and opens one', async () => {
+        const relay = stubRelay();
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay } });
+        await flushPromises();
+
+        const text = wrapper.text();
+        expect(text).toContain('Waimakariri cordon');
+        expect(text).toContain('2/5');
+        expect(text).toContain('1 overdue');
+        expect(text).toContain('Op Kauri');
+        expect(text).toContain('Active (1)');
+        expect(text).toContain('Templates (1)');
+
+        await wrapper.find('[data-test="item"]').trigger('click');
+        expect(nav.push).toHaveBeenCalledWith({ name: 'home-menu-plugin-excheck-view', params: { uid: 'c1' } });
+    });
+
+    it('shows the templates on their own tab', async () => {
+        nav.route.query = { tab: 'templates' };
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay: stubRelay() } });
+        await flushPromises();
+        nav.route.query = {};
+
+        expect(wrapper.text()).toContain('Cordon and Evacuation');
+        expect(wrapper.text()).toContain('Start');
+    });
+
+    it('keeps the lists when one of the reads fails, and says why', async () => {
+        const relay = stubRelay();
+        relay.templates.mockRejectedValue(new RelayError(502, 'The TAK Server could not complete the list of templates'));
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay } });
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('The TAK Server could not complete the list of templates');
+    });
+});

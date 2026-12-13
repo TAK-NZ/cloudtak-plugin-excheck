@@ -1,0 +1,7 @@
+cloudtak-plugin-excheck
+This plugin is licensed under the GNU Affero General Public License v3.0 only. See LICENSE.
+The plugin imports files of the CloudTAK app (src/std.ts, src/stores/app.ts and a menu template), so the built
+CloudTAK web bundle that includes it is a combined work under AGPL-3.0.
+It works against the ExCheck API of TAK Server (/Marti/api/excheck), through the relay in the TAK-NZ fork of
+CloudTAK (/api/marti/excheck). It is not affiliated with the TAK Product Center, and it contains no code of the
+ExCheck plugins of ATAK or WinTAK.

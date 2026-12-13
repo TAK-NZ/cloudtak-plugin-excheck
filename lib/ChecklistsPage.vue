@@ -1,0 +1,308 @@
+<template>
+    <MenuTemplate name='Checklists'>
+        <template #buttons>
+            <TablerIconButton
+                title='Start Checklist'
+                :disabled='!templates.length'
+                @click='startFor("")'
+            >
+                <IconPlayerPlay
+                    :size='32'
+                    stroke='1'
+                />
+            </TablerIconButton>
+            <TablerIconButton
+                title='Upload Template'
+                @click='uploading = true'
+            >
+                <IconUpload
+                    :size='32'
+                    stroke='1'
+                />
+            </TablerIconButton>
+            <TablerRefreshButton
+                :loading='loading'
+                @click='refresh'
+            />
+        </template>
+        <template #default>
+            <div class='d-flex flex-column'>
+                <TablerPillGroup
+                    v-model='tab'
+                    class='pt-2'
+                    :options='[
+                        { value: "active", label: `Active (${active.length})` },
+                        { value: "templates", label: `Templates (${templates.length})` },
+                    ]'
+                />
+                <input
+                    v-model='filter'
+                    class='form-control mt-2 mb-3'
+                    type='search'
+                    :placeholder='tab === "active" ? "Filter checklists" : "Filter templates"'
+                    :aria-label='tab === "active" ? "Filter checklists" : "Filter templates"'
+                >
+                <TablerLoading
+                    v-if='initial'
+                    desc='Loading checklists'
+                />
+                <TablerAlert
+                    v-if='error'
+                    :err='error'
+                />
+                <template v-if='!initial && tab === "active"'>
+                    <TablerNone
+                        v-if='!shownActive.length'
+                        label='Checklists'
+                        :create='false'
+                    />
+                    <div
+                        v-else
+                        class='d-flex flex-column gap-3'
+                    >
+                        <StandardItem
+                            v-for='c in shownActive'
+                            :key='c.uid'
+                            class='d-flex flex-row gap-3 position-relative'
+                            @click='open(c.uid)'
+                        >
+                            <div class='flex-grow-1 d-flex flex-column gap-2 py-2 ps-2 pe-2'>
+                                <span
+                                    class='fw-semibold text-break'
+                                    v-text='c.name'
+                                />
+                                <ProgressBar
+                                    v-if='progress[c.uid]'
+                                    :done='progress[c.uid].done'
+                                    :total='progress[c.uid].total'
+                                />
+                                <div class='d-flex flex-wrap align-items-center gap-2'>
+                                    <span
+                                        v-if='progress[c.uid] && progress[c.uid].total > 0 && progress[c.uid].done === progress[c.uid].total'
+                                        class='badge bg-green-lt'
+                                    >Complete</span>
+                                    <span
+                                        v-else-if='progress[c.uid] && progress[c.uid].overdue'
+                                        class='badge bg-red-lt'
+                                    >{{ progress[c.uid].overdue }} overdue</span>
+                                    <span
+                                        v-for='mission in c.missions'
+                                        :key='mission'
+                                        class='badge bg-blue-lt d-inline-flex align-items-center gap-1'
+                                    >
+                                        <IconCloudPin
+                                            :size='14'
+                                            stroke='1.5'
+                                        />{{ mission }}
+                                    </span>
+                                </div>
+                                <div class='text-secondary small d-flex flex-wrap align-items-center gap-2'>
+                                    <span v-text='c.templateName' />
+                                    <span class='text-white-50'>•</span>
+                                    <span v-text='when(c.startTime)' />
+                                    <span class='text-white-50'>•</span>
+                                    <span v-text='c.creatorCallsign' />
+                                </div>
+                            </div>
+                        </StandardItem>
+                    </div>
+                </template>
+                <template v-else-if='!initial'>
+                    <TablerNone
+                        v-if='!shownTemplates.length'
+                        label='Templates'
+                        :create='false'
+                    />
+                    <div
+                        v-else
+                        class='d-flex flex-column gap-3'
+                    >
+                        <StandardItem
+                            v-for='t in shownTemplates'
+                            :key='t.uid'
+                            class='d-flex flex-row gap-3 position-relative'
+                        >
+                            <div class='flex-grow-1 d-flex flex-column gap-1 py-2 ps-2'>
+                                <span
+                                    class='fw-semibold text-break'
+                                    v-text='t.name'
+                                />
+                                <span
+                                    v-if='t.description'
+                                    class='small text-secondary text-break'
+                                    v-text='t.description'
+                                />
+                                <div class='text-secondary small'>
+                                    {{ t.creator }}<template v-if='when(t.created)'>
+                                        • {{ when(t.created) }}
+                                    </template>
+                                </div>
+                            </div>
+                            <div class='d-flex align-items-center gap-2 pe-2'>
+                                <button
+                                    class='btn btn-primary btn-sm'
+                                    @click='startFor(t.uid)'
+                                >
+                                    Start
+                                </button>
+                                <TablerDelete
+                                    displaytype='icon'
+                                    :size='18'
+                                    label='Delete Template'
+                                    @delete='removeTemplate(t.uid)'
+                                />
+                            </div>
+                        </StandardItem>
+                    </div>
+                </template>
+            </div>
+        </template>
+    </MenuTemplate>
+    <StartDialog
+        v-if='starting !== undefined'
+        :relay='relay'
+        :templates='templates'
+        :selected='starting'
+        :missions='missions'
+        :callsign='callsign'
+        @close='starting = undefined'
+        @started='started'
+    />
+    <UploadDialog
+        v-if='uploading'
+        :relay='relay'
+        @close='uploading = false'
+        @created='uploaded'
+    />
+</template>
+<script setup lang='ts'>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import type { PluginAPI } from '@tak-ps/cloudtak';
+import { TablerAlert, TablerDelete, TablerIconButton, TablerLoading, TablerNone, TablerPillGroup, TablerRefreshButton } from '@tak-ps/vue-tabler';
+import { IconCloudPin, IconPlayerPlay, IconUpload } from '@tabler/icons-vue';
+import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
+import StandardItem from '../../../src/components/CloudTAK/util/StandardItem.vue';
+import ProgressBar from './ProgressBar.vue';
+import StartDialog from './StartDialog.vue';
+import UploadDialog from './UploadDialog.vue';
+import { VIEW_ROUTE } from './constants.ts';
+import { when } from './model.ts';
+import type ExCheckRelay from './relay.ts';
+import type { ChecklistDetails, ChecklistProgress, DataSyncChoice, TemplateListItem } from './types.ts';
+
+const props = defineProps<{ api: PluginAPI; relay: ExCheckRelay }>();
+
+const route = useRoute();
+const router = useRouter();
+
+const tab = ref<'active' | 'templates'>(route.query.tab === 'templates' ? 'templates' : 'active');
+const filter = ref('');
+const loading = ref(false);
+const error = ref<Error | undefined>();
+const active = ref<ChecklistDetails[]>([]);
+const templates = ref<TemplateListItem[]>([]);
+const progress = ref<Record<string, ChecklistProgress>>({});
+const missions = ref<DataSyncChoice[]>([]);
+const callsign = ref('CloudTAK User');
+/** The UID of the template to start with, an empty string to choose, undefined when the dialog is closed */
+const starting = ref<string | undefined>();
+const uploading = ref(false);
+
+const PROGRESS_CONCURRENCY = 4;
+let generation = 0;
+let unsubscribe: (() => void) | undefined;
+
+function matchesText(value: Array<string | undefined>): boolean {
+    const text = filter.value.trim().toLowerCase();
+    return !text || value.some(v => (v || '').toLowerCase().includes(text));
+}
+
+/** Nothing has been read yet */
+const initial = computed(() => loading.value && !active.value.length && !templates.value.length);
+
+const shownActive = computed(() => active.value.filter(c => matchesText([c.name, c.description, c.templateName, c.creatorCallsign, ...c.missions])));
+const shownTemplates = computed(() => templates.value.filter(t => matchesText([t.name, t.description, t.creator])));
+
+/** Progress of each checklist, a few at a time. A checklist that cannot be read just has no bar */
+async function loadProgress(list: ChecklistDetails[], gen: number): Promise<void> {
+    const queue = [...list];
+    const worker = async () => {
+        for (let next = queue.shift(); next; next = queue.shift()) {
+            try {
+                const result = await props.relay.progress(next.uid);
+                if (gen === generation) progress.value = { ...progress.value, [next.uid]: result };
+            } catch {
+                // No bar for this one
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(PROGRESS_CONCURRENCY, queue.length) }, worker));
+}
+
+async function refresh(): Promise<void> {
+    const gen = ++generation;
+    loading.value = true;
+    error.value = undefined;
+    try {
+        const [list, tpl] = await Promise.all([props.relay.active(), props.relay.templates()]);
+        if (gen !== generation) return;
+        active.value = list;
+        templates.value = tpl;
+        loading.value = false;
+        await loadProgress(list, gen);
+    } catch (err) {
+        if (gen !== generation) return;
+        error.value = err instanceof Error ? err : new Error(String(err));
+    } finally {
+        if (gen === generation) loading.value = false;
+    }
+}
+
+function open(uid: string): void {
+    void router.push({ name: VIEW_ROUTE, params: { uid } });
+}
+
+function startFor(uid: string): void {
+    starting.value = uid;
+}
+
+function started(uid: string): void {
+    starting.value = undefined;
+    open(uid);
+}
+
+async function uploaded(): Promise<void> {
+    uploading.value = false;
+    tab.value = 'templates';
+    await refresh();
+}
+
+async function removeTemplate(uid: string): Promise<void> {
+    error.value = undefined;
+    try {
+        await props.relay.deleteTemplate(uid);
+        templates.value = templates.value.filter(t => t.uid !== uid);
+    } catch (err) {
+        error.value = err instanceof Error ? err : new Error(String(err));
+    }
+}
+
+onMounted(async () => {
+    const sub = props.api.missions.subscribed().subscribe((list) => {
+        missions.value = list;
+    });
+    unsubscribe = () => sub.unsubscribe();
+
+    void props.api.profile.get('tak_callsign').then((value) => {
+        if (typeof value === 'string' && value) callsign.value = value;
+    });
+
+    await refresh();
+});
+
+onBeforeUnmount(() => {
+    generation++;
+    unsubscribe?.();
+});
+</script>

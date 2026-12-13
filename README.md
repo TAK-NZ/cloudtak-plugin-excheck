@@ -1,0 +1,56 @@
+# ExCheck
+
+CloudTAK plugin for ExCheck execution checklists. It lists the checklists and templates of the user's channels, lets users work through a checklist, and starts new ones, so that CloudTAK, ATAK and WinTAK work on the same checklists through the TAK Server.
+
+## What it does
+
+* **Checklists** menu entry with two lists. *Active* shows each checklist with its progress, how many tasks are overdue and the Data Sync it is linked to. *Templates* shows the templates, with a Start button.
+* **A checklist** shows its progress, a filter (all, open, overdue, done), the tasks under their phase headings and who completed each one and when. A large round button ticks a task or reopens it. A task opens for its notes and for the columns the template makes editable (a list column is a choice). The checklist is read again every 20 seconds while it is open and when the page comes back to the front.
+* **Saving is careful.** The TAK Server keeps the whole task as sent and the last write wins. Before it saves, the plugin reads the task and sends nothing if someone else changed it since it was loaded. It shows the task as it is now and says so.
+* **Start** a checklist from a template, with a name and a description, and optionally in a Data Sync you are subscribed to.
+* **Data Sync** (in the menu of a checklist): link the checklist to a Data Sync, which then lists it and tells its subscribers when a task changes, or unlink it. A checklist is linked to one Data Sync at a time, so linking it to another moves it.
+* **Add a task** to a running checklist.
+* **Save as template** makes a template from a running checklist, without who did what, notes or absolute due times.
+* **Upload a template** from a CSV file. Row 1 holds the column names and row 2 the format of each column (`type=ShortString|width=300|editable=false`). Every row after that is a task, and a task row that starts with `break=true` is a heading. A column named Notes becomes the task's notes.
+* **Download** a record of a checklist as CSV (every column, then status, who completed it, when, the due time and the notes), or a template CSV that can be uploaded again.
+* **Stop** a checklist. The TAK Server deletes the checklist and its tasks and keeps no archive, so the dialog offers the record first.
+
+## Not in it yet
+
+* Updates pushed by the TAK Server. It reads the checklist on a timer.
+* A tab on the page of a Data Sync, and the link between an Event Board Event and its checklists. Both need extension points in the app.
+* A table editor for templates.
+
+The plan is in TAK-NZ/CloudTAK#319.
+
+## Requirements
+
+The [TAK-NZ CloudTAK fork](https://github.com/TAK-NZ/CloudTAK) with the ExCheck relay (`/api/marti/excheck`), and a TAK Server that answers `/Marti/api/excheck` on its API port. The plugin has no artwork and adds no dependency to the app.
+
+## Install
+
+The plugin is compiled into the CloudTAK web bundle when the CloudTAK image is built. List its URL in the `webPlugins` setting of the CDK context (several plugins can be separated by commas or spaces):
+
+```json
+"webPlugins": "https://github.com/TAK-NZ/cloudtak-plugin-excheck.git"
+```
+
+The build clones the default branch (`main`) with `--depth 1`. A change to this repository alone does not change the image hash, so re-run the image build with `force_rebuild` or change a file under `api/` or `app/`. Users then choose **Settings → Refresh App**, because the service worker caches the old app.
+
+A link straight to a checklist (`/menu/excheck/<uid>`) opens only once the app has started, so open Checklists from the menu first.
+
+## Development
+
+Put a clone, or a symlink to one, at `app/plugins/cloudtak-plugin-excheck` inside a CloudTAK checkout of the fork (the folder is git-ignored by CloudTAK). The name must be `cloudtak-plugin-excheck`. The app's own ESLint, `vue-tsc` and Vitest apply:
+
+```bash
+npm run lint
+npm run check   # vue-tsc for the whole app
+npm run test
+```
+
+With a symlink, Vitest needs `resolve.preserveSymlinks`, which a real clone does not. `lib/host.ts` is the only file that imports the app's own code, apart from the menu template and list item the pages use.
+
+## Licence
+
+GNU Affero General Public License v3.0 only. See [LICENSE](LICENSE). This project is not affiliated with the TAK Product Center; see [NOTICE](NOTICE).

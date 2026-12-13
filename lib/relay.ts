@@ -1,0 +1,148 @@
+import { RELAY_PATH, REQUEST_TIMEOUT_MS } from './constants.ts';
+import type { Checklist, ChecklistDetails, ChecklistProgress, ChecklistTask, Host, TemplateListItem } from './types.ts';
+
+/** A failed request to the relay. `status` is the HTTP status, 0 when the server could not be reached */
+export class RelayError extends Error {
+    status: number;
+
+    constructor(status: number, message: string) {
+        super(message);
+        this.name = 'RelayError';
+        this.status = status;
+    }
+}
+
+type Options = {
+    method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    body?: unknown;
+    signal?: AbortSignal;
+};
+
+/** The relay's answer to a start, create or template request that carries a UID */
+type UidAnswer = { uid: string };
+
+export default class ExCheckRelay {
+    host: Host;
+
+    constructor(host: Host) {
+        this.host = host;
+    }
+
+    async request<T>(path: string, opts: Options = {}): Promise<T> {
+        const token = await this.host.token();
+        if (!token) throw new RelayError(401, 'You are not signed in');
+
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), REQUEST_TIMEOUT_MS);
+        // A signal that was aborted while the token was being read never fires its event
+        if (opts.signal?.aborted) ctl.abort();
+        else opts.signal?.addEventListener('abort', () => ctl.abort(), { once: true });
+
+        const headers: Record<string, string> = {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json',
+        };
+        if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+
+        let res: Response;
+        try {
+            res = await this.host.fetch(`${this.host.origin()}${RELAY_PATH}${path}`, {
+                method: opts.method || 'GET',
+                headers,
+                body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+                signal: ctl.signal,
+            });
+        } catch (err) {
+            if (opts.signal?.aborted) throw err;
+            throw new RelayError(0, ctl.signal.aborted ? 'The server took too long to answer' : 'The server could not be reached');
+        } finally {
+            clearTimeout(timer);
+        }
+
+        if (!res.ok) {
+            let message = `The request failed (${res.status})`;
+            try {
+                const body = await res.json() as { message?: unknown };
+                if (typeof body.message === 'string' && body.message) message = body.message;
+            } catch {
+                // The answer was not JSON, the status says enough
+            }
+            throw new RelayError(res.status, message);
+        }
+
+        return await res.json() as T;
+    }
+
+    // Checklists
+
+    async active(): Promise<ChecklistDetails[]> {
+        return (await this.request<{ items: ChecklistDetails[] }>('/checklist')).items;
+    }
+
+    checklist(uid: string, signal?: AbortSignal): Promise<Checklist> {
+        return this.request(`/checklist/${encodeURIComponent(uid)}`, { signal });
+    }
+
+    progress(uid: string): Promise<ChecklistProgress> {
+        return this.request(`/checklist/${encodeURIComponent(uid)}/progress`);
+    }
+
+    task(checklist: string, uid: string): Promise<ChecklistTask> {
+        return this.request(`/checklist/${encodeURIComponent(checklist)}/task/${encodeURIComponent(uid)}`);
+    }
+
+    /** Add a task or replace one. The TAK Server keeps the whole task as sent and the last write wins */
+    async putTask(checklist: string, task: ChecklistTask): Promise<{ created: boolean }> {
+        return await this.request(`/checklist/${encodeURIComponent(checklist)}/task/${encodeURIComponent(task.uid)}`, {
+            method: 'PUT',
+            body: task,
+        });
+    }
+
+    async deleteTask(checklist: string, uid: string): Promise<void> {
+        await this.request(`/checklist/${encodeURIComponent(checklist)}/task/${encodeURIComponent(uid)}`, { method: 'DELETE' });
+    }
+
+    /** Stop a checklist. The TAK Server deletes it and its tasks and keeps no archive */
+    async stop(uid: string): Promise<void> {
+        await this.request(`/checklist/${encodeURIComponent(uid)}`, { method: 'DELETE' });
+    }
+
+    async link(checklist: string, mission: string, password?: string): Promise<void> {
+        await this.request(`/checklist/${encodeURIComponent(checklist)}/mission/${encodeURIComponent(mission)}`, {
+            method: 'PUT',
+            body: password ? { password } : {},
+        });
+    }
+
+    async unlink(checklist: string, mission: string): Promise<void> {
+        await this.request(`/checklist/${encodeURIComponent(checklist)}/mission/${encodeURIComponent(mission)}`, { method: 'DELETE' });
+    }
+
+    // Templates
+
+    async templates(): Promise<TemplateListItem[]> {
+        return (await this.request<{ items: TemplateListItem[] }>('/template')).items;
+    }
+
+    template(uid: string): Promise<Checklist> {
+        return this.request(`/template/${encodeURIComponent(uid)}`);
+    }
+
+    /** Start a checklist from a template */
+    start(template: string, body: { name: string; description: string; startTime?: string }): Promise<Checklist> {
+        return this.request(`/template/${encodeURIComponent(template)}/start`, { method: 'POST', body });
+    }
+
+    async createTemplate(template: Checklist): Promise<string> {
+        return (await this.request<UidAnswer>('/template', { method: 'POST', body: { template } })).uid;
+    }
+
+    async createTemplateFromCSV(csv: string, name: string, description: string): Promise<string> {
+        return (await this.request<UidAnswer>('/template/csv', { method: 'POST', body: { csv, name, description } })).uid;
+    }
+
+    async deleteTemplate(uid: string): Promise<void> {
+        await this.request(`/template/${encodeURIComponent(uid)}`, { method: 'DELETE' });
+    }
+}

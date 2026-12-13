@@ -1,0 +1,166 @@
+<template>
+    <TablerModal size='lg'>
+        <div class='modal-status bg-blue' />
+        <button
+            type='button'
+            class='btn-close'
+            aria-label='Close'
+            @click='emit("close")'
+        />
+        <div class='modal-header text-body'>
+            <div class='modal-title'>
+                Start checklist
+            </div>
+        </div>
+        <div class='modal-body text-body'>
+            <TablerAlert
+                v-if='error'
+                :err='error'
+            />
+            <div class='row g-2'>
+                <div class='col-12'>
+                    <label
+                        class='form-label'
+                        for='excheck-start-template'
+                    >Template</label>
+                    <select
+                        id='excheck-start-template'
+                        v-model='template'
+                        class='form-select'
+                    >
+                        <option
+                            v-for='t in templates'
+                            :key='t.uid'
+                            :value='t.uid'
+                        >
+                            {{ t.name }}
+                        </option>
+                    </select>
+                </div>
+                <div class='col-12'>
+                    <TablerInput
+                        v-model='name'
+                        label='Name'
+                        :required='true'
+                        @keyup.enter='start'
+                    />
+                </div>
+                <div class='col-12'>
+                    <TablerInput
+                        v-model='description'
+                        label='Description'
+                    />
+                </div>
+                <div class='col-12'>
+                    <label
+                        class='form-label'
+                        for='excheck-start-sync'
+                    >Data Sync</label>
+                    <select
+                        id='excheck-start-sync'
+                        v-model='mission'
+                        class='form-select'
+                    >
+                        <option value=''>
+                            None
+                        </option>
+                        <option
+                            v-for='m in missions'
+                            :key='m.guid'
+                            :value='m.name'
+                        >
+                            {{ m.name }}
+                        </option>
+                    </select>
+                    <div class='small text-secondary mt-1'>
+                        A Data Sync lists the checklist and tells its subscribers when a task changes.
+                    </div>
+                </div>
+                <div class='col-12 small text-secondary'>
+                    Starts now as {{ callsign }}. Other TAK users in your channels see it in ExCheck on ATAK and WinTAK.
+                </div>
+            </div>
+            <div class='d-flex mt-3'>
+                <button
+                    class='btn btn-secondary'
+                    @click='emit("close")'
+                >
+                    Cancel
+                </button>
+                <button
+                    class='btn btn-primary ms-auto'
+                    :disabled='busy || !template || !name.trim()'
+                    @click='start'
+                >
+                    {{ busy ? 'Starting' : 'Start checklist' }}
+                </button>
+            </div>
+        </div>
+    </TablerModal>
+</template>
+<script setup lang='ts'>
+import { ref, watch } from 'vue';
+import { TablerAlert, TablerInput, TablerModal } from '@tak-ps/vue-tabler';
+import type { DataSyncChoice, TemplateListItem } from './types.ts';
+import type ExCheckRelay from './relay.ts';
+
+const props = defineProps<{
+    relay: ExCheckRelay;
+    templates: TemplateListItem[];
+    /** The template to start with */
+    selected?: string;
+    missions: DataSyncChoice[];
+    /** Name of a Data Sync to start in */
+    initialMission?: string;
+    callsign: string;
+}>();
+const emit = defineEmits<{
+    (e: 'close'): void;
+    (e: 'started', uid: string): void;
+}>();
+
+const template = ref(props.selected || props.templates[0]?.uid || '');
+const name = ref('');
+const description = ref('');
+const mission = ref(props.initialMission || '');
+const busy = ref(false);
+const error = ref<Error | undefined>();
+
+function templateName(uid: string): string {
+    return props.templates.find(t => t.uid === uid)?.name || '';
+}
+
+// The name follows the template until the user has typed their own
+let typed = false;
+watch(template, (uid) => {
+    if (!typed) name.value = templateName(uid);
+}, { immediate: true });
+watch(name, (value) => {
+    if (value !== templateName(template.value)) typed = true;
+});
+
+async function start(): Promise<void> {
+    if (busy.value || !template.value || !name.value.trim()) return;
+    busy.value = true;
+    error.value = undefined;
+    try {
+        const checklist = await props.relay.start(template.value, {
+            name: name.value.trim(),
+            description: description.value,
+        });
+        // A checklist that is started but cannot be linked is still started: open it and say so there
+        if (mission.value) {
+            try {
+                await props.relay.link(checklist.details.uid, mission.value);
+            } catch (err) {
+                console.warn('[excheck] The checklist was started but could not be linked', err);
+            }
+        }
+        emit('started', checklist.details.uid);
+    } catch (err) {
+        error.value = err instanceof Error ? err : new Error(String(err));
+    } finally {
+        busy.value = false;
+    }
+}
+</script>

@@ -1,0 +1,116 @@
+<template>
+    <TablerModal size='lg'>
+        <div class='modal-status bg-blue' />
+        <button
+            type='button'
+            class='btn-close'
+            aria-label='Close'
+            @click='emit("close")'
+        />
+        <div class='modal-header text-body'>
+            <div class='modal-title'>
+                Upload template
+            </div>
+        </div>
+        <div class='modal-body text-body'>
+            <TablerAlert
+                v-if='error'
+                :err='error'
+            />
+            <div class='row g-2'>
+                <div class='col-12'>
+                    <label
+                        class='form-label'
+                        for='excheck-upload-file'
+                    >CSV file</label>
+                    <input
+                        id='excheck-upload-file'
+                        class='form-control'
+                        type='file'
+                        accept='.csv,text/csv'
+                        @change='pick'
+                    >
+                    <div class='small text-secondary mt-1'>
+                        Row 1 holds the column names and row 2 the format of each column, such as
+                        <code>type=ShortString|width=300|editable=false</code>. Every row after that is a task.
+                        A task row can start with <code>break=true</code> to be a heading. A column named Notes becomes the task's notes.
+                    </div>
+                </div>
+                <div class='col-12'>
+                    <TablerInput
+                        v-model='name'
+                        label='Name'
+                        :required='true'
+                    />
+                </div>
+                <div class='col-12'>
+                    <TablerInput
+                        v-model='description'
+                        label='Description'
+                    />
+                </div>
+            </div>
+            <div class='d-flex mt-3'>
+                <button
+                    class='btn btn-secondary'
+                    @click='emit("close")'
+                >
+                    Cancel
+                </button>
+                <button
+                    class='btn btn-primary ms-auto'
+                    :disabled='busy || !csv || !name.trim()'
+                    @click='upload'
+                >
+                    {{ busy ? 'Uploading' : 'Upload' }}
+                </button>
+            </div>
+        </div>
+    </TablerModal>
+</template>
+<script setup lang='ts'>
+import { ref } from 'vue';
+import { TablerAlert, TablerInput, TablerModal } from '@tak-ps/vue-tabler';
+import type ExCheckRelay from './relay.ts';
+
+const MAX_CSV = 2_000_000;
+
+const props = defineProps<{ relay: ExCheckRelay }>();
+const emit = defineEmits<{
+    (e: 'close'): void;
+    (e: 'created'): void;
+}>();
+
+const csv = ref('');
+const name = ref('');
+const description = ref('');
+const busy = ref(false);
+const error = ref<Error | undefined>();
+
+async function pick(event: Event): Promise<void> {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    csv.value = '';
+    error.value = undefined;
+    if (!file) return;
+    if (file.size > MAX_CSV) {
+        error.value = new Error('The file is too large for a template (2 MB at most)');
+        return;
+    }
+    csv.value = await file.text();
+    if (!name.value.trim()) name.value = file.name.replace(/\.csv$/i, '');
+}
+
+async function upload(): Promise<void> {
+    if (busy.value || !csv.value || !name.value.trim()) return;
+    busy.value = true;
+    error.value = undefined;
+    try {
+        await props.relay.createTemplateFromCSV(csv.value, name.value.trim(), description.value);
+        emit('created');
+    } catch (err) {
+        error.value = err instanceof Error ? err : new Error(String(err));
+    } finally {
+        busy.value = false;
+    }
+}
+</script>
