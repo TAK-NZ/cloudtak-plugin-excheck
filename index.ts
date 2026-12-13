@@ -1,15 +1,20 @@
 import type { App } from 'vue';
-import { defineComponent, h } from 'vue';
+import { h } from 'vue';
 import type { PluginAPI, PluginInstance } from '@tak-ps/cloudtak';
 import { IconChecklist } from '@tabler/icons-vue';
 import ChecklistsPage from './lib/ChecklistsPage.vue';
 import ChecklistPage from './lib/ChecklistPage.vue';
+import EventCardRow from './lib/EventCardRow.vue';
+import EventTab from './lib/EventTab.vue';
 import MissionTab from './lib/MissionTab.vue';
 import TemplateEditorPage from './lib/TemplateEditorPage.vue';
 import ExCheckRelay from './lib/relay.ts';
+import ProgressStore from './lib/progressStore.ts';
+import { linkedChecklists } from './lib/eventLinks.ts';
 import { host } from './lib/host.ts';
+import { wrap } from './lib/wrap.ts';
 import {
-    EDIT_TEMPLATE_PATH, EDIT_TEMPLATE_ROUTE, LIST_PATH, LIST_ROUTE, MENU_KEY, MISSION_TAB_KEY, NEW_TEMPLATE_PATH, NEW_TEMPLATE_ROUTE, VIEW_PATH, VIEW_ROUTE,
+    EDIT_TEMPLATE_PATH, EDIT_TEMPLATE_ROUTE, EVENT_TAB_KEY, LIST_PATH, LIST_ROUTE, MENU_KEY, MISSION_TAB_KEY, NEW_TEMPLATE_PATH, NEW_TEMPLATE_ROUTE, TOOL, VIEW_PATH, VIEW_ROUTE,
 } from './lib/constants.ts';
 
 /**
@@ -19,10 +24,13 @@ import {
 export default class ExCheckPlugin implements PluginInstance {
     api: PluginAPI;
     relay: ExCheckRelay;
+    progress: ProgressStore;
+    private stopPush?: () => void;
 
     constructor(api: PluginAPI) {
         this.api = api;
         this.relay = new ExCheckRelay(host);
+        this.progress = new ProgressStore(this.relay);
         // Before the map has loaded, so that a link to a checklist resolves when the app starts on it
         this.addRoutes();
     }
@@ -62,6 +70,7 @@ export default class ExCheckPlugin implements PluginInstance {
     async enable(): Promise<void> {
         this.addRoutes();
         this.addMissionTab();
+        this.addEventParts();
 
         this.api.menu.add({
             key: MENU_KEY,
@@ -80,14 +89,39 @@ export default class ExCheckPlugin implements PluginInstance {
             key: MISSION_TAB_KEY,
             label: 'Checklists',
             icon: IconChecklist,
-            component: defineComponent({
-                name: 'ExCheckMissionTab',
-                props: { mission: { type: Object, required: true } },
-                setup: props => () => h(MissionTab, { api, relay, mission: props.mission as { guid: string; name: string; tool?: string } }),
-            }),
+            component: wrap<{ guid: string; name: string; tool?: string }>('ExCheckMissionTab', 'mission', mission => h(MissionTab, { api, relay, mission })),
         });
     }
+    // The tab on the page of an Event of the Event Board, and the progress on its card. Both come from the checklists the
+    // Event links to, which are kept in its metadata
+    private addEventParts(): void {
+        const { api, relay, progress } = this;
+        type EventProp = { id: string; name: string; active: boolean; metadata: Record<string, unknown>; editable: boolean };
+        this.api.eventTabs.add({
+            key: EVENT_TAB_KEY,
+            label: 'Checklists',
+            icon: IconChecklist,
+            component: wrap<EventProp>('ExCheckEventTab', 'event', event => h(EventTab, { api, relay, event })),
+        });
+        this.api.eventCardRows.add({
+            key: EVENT_TAB_KEY,
+            match: event => linkedChecklists(event.metadata).length > 0,
+            component: wrap<EventProp>('ExCheckEventCardRow', 'event', event => h(EventCardRow, { store: progress, event })),
+        });
+        // An announcement makes the cards read the progress of that checklist again
+        const push = this.api.missions.changes(TOOL).subscribe(change => progress.invalidate(change.name));
+        this.stopPush = () => push.unsubscribe();
+    }
     async disable(): Promise<void> {
+        this.stopPush?.();
+        this.stopPush = undefined;
+        for (const remove of [() => this.api.eventTabs.remove(EVENT_TAB_KEY), () => this.api.eventCardRows.remove(EVENT_TAB_KEY)]) {
+            try {
+                remove();
+            } catch {
+                // Already removed
+            }
+        }
         try {
             this.api.missionTabs.remove(MISSION_TAB_KEY);
         } catch {

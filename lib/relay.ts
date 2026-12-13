@@ -13,7 +13,7 @@ export class RelayError extends Error {
 }
 
 type Options = {
-    method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     body?: unknown;
     signal?: AbortSignal;
 };
@@ -28,7 +28,13 @@ export default class ExCheckRelay {
         this.host = host;
     }
 
-    async request<T>(path: string, opts: Options = {}): Promise<T> {
+    /** A request to the relay, `path` is below the relay's own path */
+    request<T>(path: string, opts: Options = {}): Promise<T> {
+        return this.send<T>(`${RELAY_PATH}${path}`, opts);
+    }
+
+    /** A request to the CloudTAK server, `path` is the whole path */
+    async send<T>(path: string, opts: Options = {}): Promise<T> {
         const token = await this.host.token();
         if (!token) throw new RelayError(401, 'You are not signed in');
 
@@ -46,7 +52,7 @@ export default class ExCheckRelay {
 
         let res: Response;
         try {
-            res = await this.host.fetch(`${this.host.origin()}${RELAY_PATH}${path}`, {
+            res = await this.host.fetch(`${this.host.origin()}${path}`, {
                 method: opts.method || 'GET',
                 headers,
                 body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
@@ -71,6 +77,16 @@ export default class ExCheckRelay {
         }
 
         return await res.json() as T;
+    }
+
+    // The metadata of an Event of the Event Board, where the checklists of the Event are kept
+    async eventMetadata(event: string): Promise<Record<string, unknown>> {
+        const body = await this.send<{ metadata?: Record<string, unknown> }>(`/api/core/event/${encodeURIComponent(event)}`);
+        return body.metadata && typeof body.metadata === 'object' ? body.metadata : {};
+    }
+
+    async setEventMetadata(event: string, metadata: Record<string, unknown>): Promise<void> {
+        await this.send(`/api/core/event/${encodeURIComponent(event)}`, { method: 'PATCH', body: { metadata } });
     }
 
     // Checklists

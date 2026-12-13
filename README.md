@@ -11,6 +11,7 @@ CloudTAK plugin for ExCheck execution checklists. It lists the checklists and te
 * **Saving is careful.** The TAK Server keeps the whole task as sent and the last write wins. Before it saves, the plugin reads the task and sends nothing if someone else changed it since it was loaded. It shows the task as it is now and says so. When the TAK Server answers a save with 404, the task is read again: if it holds the change, the change is kept and a notice says the TAK Server answered with an error after saving, which is what it does when it cannot notify a Data Sync the checklist is linked to.
 * **Start** a checklist from a template, with a name and a description, and optionally in a Data Sync you are subscribed to.
 * **Checklists tab** on the page of a Data Sync you are subscribed to: the checklists linked to it with their progress, a Start checklist button that starts one in this Data Sync, and Link existing, which links a checklist that is in no Data Sync or in another one. The tab follows the TAK Server's announcements like the other pages.
+* **Event Board.** A **Checklists** tab on the page of an Event lists the checklists the Event links to with their progress, starts a checklist and links it to the Event, links an existing one and unlinks one. The link is kept in the metadata of the Event, under the key `excheck` (`{ "excheck": { "checklists": [uid] } }`), where it shows with the other metadata of the Event. A card of the board with linked checklists shows their progress added up, the number overdue and when the progress was read. The tab only lets a user who may change the Event link and unlink.
 * **Data Sync** (in the menu of a checklist): link the checklist to a Data Sync, which then lists it and tells its subscribers when a task changes, or unlink it. A checklist is linked to one Data Sync at a time, so linking it to another moves it.
 * **Save as template** makes a template from a running checklist, without who did what, notes or absolute due times.
 * **Template editor** (the New Template button, or Edit on a template): name and describe the template, add, rename, retype, reorder and remove columns (a list column has its choices), and add, move and delete tasks and phases. It saves a new template, and when it edits one it can replace the original. A checklist that is running keeps the tasks it started with, so tasks and phases are added in a template, not in a running checklist: the TAK Server stores a task added to a running checklist but does not list it.
@@ -20,7 +21,7 @@ CloudTAK plugin for ExCheck execution checklists. It lists the checklists and te
 
 ## Not in it yet
 
-* The link between an Event Board Event and its checklists, which needs extension points in the app.
+* A gate on the Event Board: a column that an Event cannot move to until its checklists are complete. It needs a setting on the column.
 
 The plan is in TAK-NZ/CloudTAK#319.
 

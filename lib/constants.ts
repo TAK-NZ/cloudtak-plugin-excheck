@@ -19,4 +19,6 @@ export const PUSH_DELAY_MS = 500;
 export const TOOL = 'ExCheck';
 /** The key of the tab the plugin adds to the page of a Data Sync */
 export const MISSION_TAB_KEY = 'checklists';
+/** The key of the tab the plugin adds to the page of an Event, and of the row on its card */
+export const EVENT_TAB_KEY = 'checklists';
 export const REQUEST_TIMEOUT_MS = 30000;
