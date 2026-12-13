@@ -84,7 +84,13 @@
                         :disabled='busy'
                     />
                     <div class='small text-secondary mt-1'>
-                        Only people in these channels see the checklist, in CloudTAK, ATAK and WinTAK.
+                        Only people in the channels you tick can see this checklist, in CloudTAK, ATAK and WinTAK.
+                    </div>
+                    <div
+                        v-if='chosen.length > 1'
+                        class='small text-secondary mt-1'
+                    >
+                        With more than one channel, a change to a task by someone who is not in all of them may not show for everyone.
                     </div>
                 </div>
                 <div class='col-12 small text-secondary'>

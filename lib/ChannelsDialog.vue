@@ -28,8 +28,14 @@
                     :disabled='busy'
                 />
                 <div class='small text-secondary mt-2'>
-                    Only people in these channels see the checklist, in CloudTAK, ATAK and WinTAK. Only its owner can change them.
-                    A task that someone saves is stored with that person's channels.
+                    Only people in the channels you tick can see this checklist, in CloudTAK, ATAK and WinTAK.
+                    Only the person who started the checklist can change them.
+                </div>
+                <div
+                    v-if='selected.length > 1'
+                    class='small text-secondary mt-1'
+                >
+                    With more than one channel, a change to a task by someone who is not in all of them may not show for everyone.
                 </div>
             </template>
             <div class='d-flex mt-3'>
