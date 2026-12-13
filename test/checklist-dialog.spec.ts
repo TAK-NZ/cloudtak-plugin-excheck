@@ -120,11 +120,11 @@ describe('the checklist in a wide dialog', () => {
         expect(relay.putTask).not.toHaveBeenCalled();
         expect(text()).toContain('was changed by someone else');
     });
-    it('offers a link to the checklist in the app, and closes', async () => {
+    it('has no link to the app, which the board cannot reach, and closes with the X', async () => {
         wrapper = dialog(stubRelay());
         await flushPromises();
-        const link = document.body.querySelector<HTMLAnchorElement>('a[target="_blank"]');
-        expect(link?.getAttribute('href')).toBe(`/menu/excheck/${UID}`);
+        expect(document.body.querySelector('a[target="_blank"]')).toBeNull();
+        expect(document.body.textContent).not.toContain('Open in the app');
         document.body.querySelector<HTMLButtonElement>('button.btn-close')?.click();
         expect(wrapper.emitted('close')).toHaveLength(1);
     });

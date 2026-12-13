@@ -65,7 +65,7 @@ export function addColumnRule(api: PluginAPI, relay: ExCheckRelay): () => void {
             const metadata = await relay.eventMetadata(event.id).catch(() => event.metadata);
             const items = await incomplete(relay, metadata);
             if (!items.length) return undefined;
-            return { title: 'Finish the checklist first', component: GateDialog, props: { items } };
+            return { title: 'Finish the checklist first', component: GateDialog, props: { items, api, relay } };
         },
     });
     return () => {

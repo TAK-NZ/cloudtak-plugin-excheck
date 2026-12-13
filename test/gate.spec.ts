@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import type { PluginAPI } from '@tak-ps/cloudtak';
 
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 
@@ -11,6 +12,7 @@ vi.mock('vue-router', () => ({
 import GateDialog from '../lib/GateDialog.vue';
 import GateSetting from '../lib/GateSetting.vue';
 import { gateOn, incomplete } from '../lib/gate.ts';
+import type { GateItem } from '../lib/gate.ts';
 import { RelayError } from '../lib/relay.ts';
 import type ExCheckRelay from '../lib/relay.ts';
 import type { Checklist } from '../lib/types.ts';
@@ -92,28 +94,55 @@ describe('the setting of the rule on a Column', () => {
 });
 
 describe('the dialog of the rule', () => {
-    beforeEach(() => nav.push.mockClear());
-
     const items = [{ uid: A, name: 'Waimakariri cordon', done: 7, total: 12, overdue: 2, open: ['Register vulnerable residents', 'Open Kaiapoi welfare centre'], openCount: 5 }];
-    const props = { items, event: { id: 'e1', name: 'Waimakariri flooding' }, column: { id: 'c2', name: 'Closed' } };
-
-    it('says what is open and opens the checklist', async () => {
-        const w = mount(GateDialog, { props });
+    const api = {} as PluginAPI;
+    const mountDialog = (relay: ExCheckRelay = relayOf({}), rows: GateItem[] = items) => mount(GateDialog, {
+        props: { items: rows, event: { id: 'e1', name: 'Waimakariri flooding' }, column: { id: 'c2', name: 'Closed' }, api, relay },
+        global: { stubs: { ChecklistDialog: true } },
+    });
+    const button = (w: ReturnType<typeof mountDialog>, text: string) => w.findAll('button').find(b => b.text() === text);
+    it('says what is open', () => {
+        const w = mountDialog();
         expect(w.text()).toContain('Waimakariri flooding cannot move to Closed until its checklist is complete.');
         expect(w.text()).toContain('7/12');
         expect(w.text()).toContain('5 tasks open, 2 overdue: Register vulnerable residents, Open Kaiapoi welfare centre and 3 more');
-        await w.findAll('button').find(b => b.text() === 'Open checklist')?.trigger('click');
-        expect(nav.push).toHaveBeenCalledWith({ name: 'home-menu-plugin-excheck-view', params: { uid: A } });
-        expect(w.emitted('close')).toHaveLength(1);
     });
-
+    it('opens the checklist over the dialog, not in the app: the board has no page of the plugin', async () => {
+        const w = mountDialog();
+        expect(w.findComponent({ name: 'ChecklistDialog' }).exists()).toBe(false);
+        await button(w, 'Open checklist')?.trigger('click');
+        const dialog = w.findComponent({ name: 'ChecklistDialog' });
+        expect(dialog.exists()).toBe(true);
+        expect(dialog.props('uid')).toBe(A);
+        // The dialog of the rule stays, so the Event is still not moved
+        expect(w.emitted('close')).toBeUndefined();
+    });
+    it('reads the checklist again when it is closed, and shows what is still open', async () => {
+        const list = checklist();
+        const relay = relayOf({ [A]: list });
+        const w = mountDialog(relay);
+        await button(w, 'Open checklist')?.trigger('click');
+        w.findComponent({ name: 'ChecklistDialog' }).vm.$emit('close');
+        await flushPromises();
+        expect(relay.checklist).toHaveBeenCalledWith(A);
+        expect(w.findComponent({ name: 'ChecklistDialog' }).exists()).toBe(false);
+        expect(w.text()).toContain('3 tasks open');
+        expect(w.text()).not.toContain('5 tasks open');
+    });
+    it('says the checklists are complete when the last open one was finished', async () => {
+        const w = mountDialog(relayOf({ [A]: complete() }));
+        await button(w, 'Open checklist')?.trigger('click');
+        w.findComponent({ name: 'ChecklistDialog' }).vm.$emit('close');
+        await flushPromises();
+        expect(w.text()).toContain('The checklists are complete now. Move the Event again.');
+        expect(w.text()).not.toContain('Waimakariri cordon');
+        expect(button(w, 'Close')).toBeDefined();
+        expect(button(w, 'Cancel')).toBeUndefined();
+    });
     it('closes without moving anything on Cancel, and says when a checklist could not be read', async () => {
-        const w = mount(GateDialog, {
-            props: { ...props, items: [{ uid: A, name: 'A checklist of this Event', done: 0, total: 0, overdue: 0, open: [], openCount: 0, error: 'The TAK Server could not be reached' }] },
-        });
+        const w = mountDialog(relayOf({}), [{ uid: A, name: 'A checklist of this Event', done: 0, total: 0, overdue: 0, open: [], openCount: 0, error: 'The TAK Server could not be reached' }]);
         expect(w.text()).toContain('could not be read, so it is not known whether it is complete: The TAK Server could not be reached');
-        await w.findAll('button').find(b => b.text() === 'Cancel')?.trigger('click');
+        await button(w, 'Cancel')?.trigger('click');
         expect(w.emitted('close')).toHaveLength(1);
-        expect(nav.push).not.toHaveBeenCalled();
     });
 });
