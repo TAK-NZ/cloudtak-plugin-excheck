@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    MAX_COLUMNS, addColumn, addRow, blankDraft, draftFromTemplate, exampleOf, moveColumn, moveItem, moveRow, problems,
+    MAX_COLUMNS, UPLOAD_SAFE, addColumn, addRow, blankDraft, draftFromTemplate, exampleOf, moveColumn, moveItem, moveRow, problems,
     removeColumn, removeRow, templateFromDraft,
 } from '../lib/editor.ts';
 import type { Draft } from '../lib/editor.ts';
@@ -200,5 +200,30 @@ describe('a time after the start in a template', () => {
         expect(problems(draft)).toEqual([]);
         draft.rows[1].values[2] = 'soon';
         expect(problems(draft)).toEqual(['Row 2: Due is a time after the start, written like 00:30 or 1h30m.']);
+    });
+});
+
+describe('a template in chosen channels', () => {
+    it('needs a channel, and a name and description the TAK Server upload takes', () => {
+        const draft = ready();
+        expect(problems(draft, ['Police'])).toEqual([]);
+        expect(problems(draft, [])).toEqual(['Choose at least one channel that can see the template.']);
+        draft.name = "Bob's cordon";
+        draft.description = 'Close; then check';
+        expect(problems(draft, ['Police'])).toEqual([
+            'The name has a character that a template in chosen channels cannot have, such as an apostrophe or a semicolon.',
+            'The description has a character that a template in chosen channels cannot have, such as an apostrophe or a semicolon.',
+        ]);
+        // Nothing is asked of the name without channels: the ExCheck API takes it as it is
+        expect(problems(draft)).toEqual([]);
+    });
+
+    it('takes letters of any language, digits, spaces and the punctuation the upload allows', () => {
+        for (const text of ['Cordon & Evacuation', 'Whakaū (tāne) #1: road/bridge', 'A+B [x] {y} | z - 3.5 = ok!']) {
+            expect(UPLOAD_SAFE.test(text)).toBe(true);
+        }
+        for (const text of ["it's", 'a;b', '50%', 'what?', '<b>', 'say "hi"']) {
+            expect(UPLOAD_SAFE.test(text)).toBe(false);
+        }
     });
 });

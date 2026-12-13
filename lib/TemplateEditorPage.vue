@@ -54,6 +54,19 @@
                                 maxlength='2000'
                             >
                         </label>
+                        <div>
+                            <label class='form-label mb-1'>Channels</label>
+                            <ChannelSelect
+                                v-model='chosen'
+                                :options='channels'
+                                :disabled='busy || savedUid !== ""'
+                            />
+                            <div class='small text-secondary mt-1'>
+                                Only people in these channels see the template. <template v-if='editing'>
+                                    The channels of the original are not known, so choose them again.
+                                </template>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -347,9 +360,11 @@ import {
     removeColumn, removeRow, templateFromDraft,
 } from './editor.ts';
 import type { Draft, DraftColumn } from './editor.ts';
+import ChannelSelect from './ChannelSelect.vue';
 import type ExCheckRelay from './relay.ts';
+import type { PluginAPI } from '@tak-ps/cloudtak';
 
-const props = defineProps<{ relay: ExCheckRelay }>();
+const props = defineProps<{ api: PluginAPI; relay: ExCheckRelay }>();
 
 const route = useRoute();
 const router = useRouter();
@@ -367,7 +382,11 @@ const replaceOriginal = ref(true);
 /** The UID of the saved template, once it is saved */
 const savedUid = ref('');
 
-const shownProblems = computed(() => tried.value && draft.value ? problems(draft.value) : []);
+/** The channels the user is subscribed to and can write to, and the ones chosen for the template */
+const channels = ref<string[]>([]);
+const chosen = ref<string[]>([]);
+
+const shownProblems = computed(() => tried.value && draft.value ? problems(draft.value, chosen.value) : []);
 
 /** The choices of a list column, with a value a task already has that is not among them */
 function choices(column: DraftColumn, current: string | undefined): string[] {
@@ -386,12 +405,12 @@ function leave(): void {
 async function save(): Promise<void> {
     if (!draft.value || busy.value || savedUid.value) return;
     tried.value = true;
-    if (problems(draft.value).length) return;
+    if (problems(draft.value, chosen.value).length) return;
 
     busy.value = true;
     error.value = undefined;
     try {
-        savedUid.value = await props.relay.createTemplate(templateFromDraft(draft.value));
+        savedUid.value = await props.relay.createTemplate(templateFromDraft(draft.value), chosen.value);
     } catch (err) {
         error.value = asError(err);
         busy.value = false;
@@ -414,6 +433,12 @@ async function save(): Promise<void> {
 }
 
 onMounted(async () => {
+    void props.api.packages.channels().then((list) => {
+        channels.value = list;
+    }).catch(() => {
+        // The editor then says the user has no channel to write to
+    });
+
     if (!editing.value) {
         draft.value = blankDraft();
         loading.value = false;

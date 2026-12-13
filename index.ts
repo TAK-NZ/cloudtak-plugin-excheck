@@ -56,12 +56,12 @@ export default class ExCheckPlugin implements PluginInstance {
         this.api.routes.add({
             path: NEW_TEMPLATE_PATH,
             name: NEW_TEMPLATE_ROUTE,
-            component: { render: () => h(TemplateEditorPage, { relay: this.relay }) },
+            component: { render: () => h(TemplateEditorPage, { api: this.api, relay: this.relay }) },
         }, 'home-menu');
         this.api.routes.add({
             path: EDIT_TEMPLATE_PATH,
             name: EDIT_TEMPLATE_ROUTE,
-            component: { render: () => h(TemplateEditorPage, { relay: this.relay }) },
+            component: { render: () => h(TemplateEditorPage, { api: this.api, relay: this.relay }) },
         }, 'home-menu');
         this.api.routes.add({
             path: VIEW_PATH,

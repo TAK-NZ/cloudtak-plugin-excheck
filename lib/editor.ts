@@ -10,6 +10,12 @@ export const MAX_COLUMNS = 50;
 export const MAX_TASKS = 2000;
 export const MAX_VALUE = 5000;
 
+/**
+ * What a name, description or channel of a template in chosen channels can hold: the TAK Server's file upload takes letters,
+ * digits, spaces and . ( ) ! = @ # $ & ^ * _ - + [ ] { } : , / | \\ and refuses the rest, an apostrophe or a semicolon for one
+ */
+export const UPLOAD_SAFE = /^[\p{L}\p{N}\w\s.()!=@#$&^*_\-+[\]{}:,./|\\]*$/u;
+
 export const COLUMN_TYPES: Array<{ value: ColumnType; label: string }> = [
     { value: 'ShortString', label: 'Text' },
     { value: 'LongString', label: 'Long text' },
@@ -126,10 +132,15 @@ export function templateFromDraft(draft: Draft): Checklist {
 }
 
 /** What stops a draft from being saved, in the words for the user. Empty when it can be saved */
-export function problems(draft: Draft): string[] {
+export function problems(draft: Draft, channels?: string[]): string[] {
     const out: string[] = [];
 
     if (!draft.name.trim()) out.push('The template needs a name.');
+    if (channels !== undefined) {
+        if (!channels.length) out.push('Choose at least one channel that can see the template.');
+        if (!UPLOAD_SAFE.test(draft.name)) out.push('The name has a character that a template in chosen channels cannot have, such as an apostrophe or a semicolon.');
+        if (!UPLOAD_SAFE.test(draft.description)) out.push('The description has a character that a template in chosen channels cannot have, such as an apostrophe or a semicolon.');
+    }
     if (draft.columns.length === 0) out.push('The template needs at least one column.');
     if (draft.columns.length > MAX_COLUMNS) out.push(`A template has at most ${MAX_COLUMNS} columns.`);
 

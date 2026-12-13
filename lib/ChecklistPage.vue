@@ -223,6 +223,7 @@
         v-if='savingTemplate && checklist'
         :relay='relay'
         :checklist='checklist'
+        :channels='channels'
         @close='savingTemplate = false'
         @saved='templateSaved'
     />

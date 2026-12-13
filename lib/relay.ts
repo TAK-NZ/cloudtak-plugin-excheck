@@ -168,8 +168,9 @@ export default class ExCheckRelay {
         return this.request(`/datasync/${encodeURIComponent(name)}`);
     }
 
-    async createTemplate(template: Checklist): Promise<string> {
-        return (await this.request<UidAnswer>('/template', { method: 'POST', body: { template } })).uid;
+    /** `channels` are the channels that can see the template. Without them it is visible to all of the user's channels */
+    async createTemplate(template: Checklist, channels?: string[]): Promise<string> {
+        return (await this.request<UidAnswer>('/template', { method: 'POST', body: { template, channels } })).uid;
     }
 
     async createTemplateFromCSV(csv: string, name: string, description: string): Promise<string> {

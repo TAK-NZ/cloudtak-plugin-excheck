@@ -30,6 +30,7 @@ vi.mock('../../../src/components/CloudTAK/util/MenuTemplate.vue', () => ({
 }));
 
 import TemplateEditorPage from '../lib/TemplateEditorPage.vue';
+import type { PluginAPI } from '@tak-ps/cloudtak';
 import type ExCheckRelay from '../lib/relay.ts';
 import type { Checklist } from '../lib/types.ts';
 import { checklist } from './fixtures.ts';
@@ -62,9 +63,13 @@ afterEach(() => {
     wrapper = undefined;
 });
 
-async function mountEditor(relay: ExCheckRelay): Promise<VueWrapper> {
-    wrapper = mount(TemplateEditorPage, { props: { relay } });
+const api = { packages: { channels: async () => ['Police', 'FENZ'] } } as unknown as PluginAPI;
+
+/** Mounted with the first channel chosen, which a template needs, unless the test is about not choosing one */
+async function mountEditor(relay: ExCheckRelay, choose = true): Promise<VueWrapper> {
+    wrapper = mount(TemplateEditorPage, { props: { api, relay } });
     await flushPromises();
+    if (choose) await wrapper.find('.channel-list input').setValue(true);
     return wrapper;
 }
 
@@ -110,8 +115,28 @@ describe('a new template', () => {
         const saved = relay.createTemplate.mock.calls[0][0] as Checklist;
         expect(saved.details.name).toBe('Cordon');
         expect(saved.tasks.map(t => [t.lineBreak, t.values[0]])).toEqual([[true, 'Phase 1'], [false, 'Close the bridge']]);
+        // Only the channel that was chosen can see it
+        expect(relay.createTemplate.mock.calls[0][1]).toEqual(['Police']);
         expect(relay.deleteTemplate).not.toHaveBeenCalled();
         expect(nav.push).toHaveBeenCalledWith({ name: 'home-menu-plugin-excheck', query: { tab: 'templates' } });
+    });
+
+    it('needs a channel, and a name and description that the TAK Server upload takes', async () => {
+        const relay = stubRelay();
+        const w = await mountEditor(relay, false);
+        expect(w.findAll('.channel-list label').map(l => l.text())).toEqual(['Police', 'FENZ']);
+        await w.find('input[maxlength="200"]').setValue("Bob's cordon");
+        await rows(w)[1].findAll('input')[0].setValue('Close the bridge');
+        await button(w, 'Save template').trigger('click');
+        await flushPromises();
+        expect(w.find('[role="alert"]').text()).toContain('Choose at least one channel');
+        expect(w.find('[role="alert"]').text()).toContain('The name has a character');
+        expect(relay.createTemplate).not.toHaveBeenCalled();
+        await w.find('.channel-list input').setValue(true);
+        await w.find('input[maxlength="200"]').setValue('Cordon');
+        await button(w, 'Save template').trigger('click');
+        await flushPromises();
+        expect(relay.createTemplate).toHaveBeenCalledTimes(1);
     });
 
     it('adds, moves and deletes columns, tasks and phases', async () => {
@@ -181,7 +206,7 @@ describe('an existing template', () => {
     it('shows the error when it cannot be read', async () => {
         const relay = stubRelay();
         relay.template.mockRejectedValue(new Error('Not found'));
-        const w = await mountEditor(relay);
+        const w = await mountEditor(relay, false);
         expect(w.text()).toContain('Not found');
         expect(rows(w)).toHaveLength(0);
     });
