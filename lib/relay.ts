@@ -87,15 +87,25 @@ export default class ExCheckRelay {
 
     /** The Events that are going on, newest first, with their metadata: the links to checklists are in it */
     async events(): Promise<EventChoice[]> {
-        const body = await this.send<{ items?: Array<Partial<EventChoice>> }>('/api/core/event?limit=200&sort=created&order=desc');
-        return (body.items ?? [])
-            .filter(item => typeof item.id === 'string' && typeof item.name === 'string' && item.active !== false)
-            .map(item => ({
-                id: String(item.id),
-                name: String(item.name),
-                active: item.active !== false,
-                metadata: item.metadata && typeof item.metadata === 'object' ? item.metadata : {},
-            }));
+        // The server allows at most 100 to a page. Ended Events are in the list too, so a few pages are read, newest first
+        const pages = 5;
+        const size = 100;
+        const out: EventChoice[] = [];
+        for (let page = 0; page < pages; page++) {
+            const body = await this.send<{ items?: Array<Partial<EventChoice>> }>(`/api/core/event?limit=${size}&page=${page}&sort=created&order=desc`);
+            const items = body.items ?? [];
+            for (const item of items) {
+                if (typeof item.id !== 'string' || typeof item.name !== 'string' || item.active === false) continue;
+                out.push({
+                    id: item.id,
+                    name: item.name,
+                    active: true,
+                    metadata: item.metadata && typeof item.metadata === 'object' ? item.metadata : {},
+                });
+            }
+            if (items.length < size) break;
+        }
+        return out;
     }
     async setEventMetadata(event: string, metadata: Record<string, unknown>): Promise<void> {
         await this.send(`/api/core/event/${encodeURIComponent(event)}`, { method: 'PATCH', body: { metadata } });

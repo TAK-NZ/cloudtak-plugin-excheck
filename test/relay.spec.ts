@@ -95,7 +95,18 @@ describe('ExCheckRelay', () => {
             { id: 'e1', name: 'Flood', active: true, metadata: { excheck: { checklists: ['c1'] } } },
             { id: 'e3', name: 'No metadata', active: true, metadata: {} },
         ]);
-        expect(calls[0].url).toBe('https://cot.test/api/core/event?limit=200&sort=created&order=desc');
+        // One page was short, so it is the last
+        expect(calls).toHaveLength(1);
+        expect(calls[0].url).toBe('https://cot.test/api/core/event?limit=100&page=0&sort=created&order=desc');
+    });
+    it('reads another page of Events while the pages are full, and stops at five', async () => {
+        const full = (n: number) => Array.from({ length: 100 }, (_, i) => ({ id: `e${n}-${i}`, name: `Event ${n}-${i}`, active: i % 2 === 0, metadata: {} }));
+        const { relay, calls } = setup(() => json({ items: full(calls.length) }));
+        const events = await relay.events();
+        expect(calls.map(c => new URL(c.url).searchParams.get('page'))).toEqual(['0', '1', '2', '3', '4']);
+        // Only the active half is kept, and no page asks for more than the server allows
+        expect(events).toHaveLength(250);
+        expect(calls.every(c => Number(new URL(c.url).searchParams.get('limit')) <= 100)).toBe(true);
     });
     it('has no channels for a template that was not made here', async () => {
         const { relay } = setup(() => json({}));
