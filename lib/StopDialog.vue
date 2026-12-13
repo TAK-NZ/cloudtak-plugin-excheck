@@ -21,6 +21,7 @@
                 Stopping a checklist deletes it and its tasks for everyone who has it, on ATAK, WinTAK and CloudTAK.
                 The TAK Server keeps no archive, so download a record first if you want one.
             </p>
+            <p v-text='who' />
             <div class='d-flex gap-2'>
                 <button
                     class='btn btn-outline-secondary'
@@ -52,7 +53,7 @@
     </TablerModal>
 </template>
 <script setup lang='ts'>
-import { ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { TablerAlert, TablerModal } from '@tak-ps/vue-tabler';
 import { IconDownload } from '@tabler/icons-vue';
 import type ExCheckRelay from './relay.ts';
@@ -66,7 +67,16 @@ const emit = defineEmits<{
 
 const busy = ref(false);
 const error = ref<Error | undefined>();
-
+/** The channels of the checklist, which are the people who can stop it. Left out when they cannot be read */
+const channels = ref<string[]>([]);
+const who = computed(() => `Anyone in the channels of the checklist can stop it, not only the person who started it${channels.value.length ? `: ${channels.value.join(', ')}` : ''}.`);
+onMounted(async () => {
+    try {
+        channels.value = await props.relay.channels(props.checklist);
+    } catch {
+        // The sentence is then without the list
+    }
+});
 async function stop(): Promise<void> {
     busy.value = true;
     error.value = undefined;
