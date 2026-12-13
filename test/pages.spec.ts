@@ -268,9 +268,13 @@ describe('the checklist page', () => {
         // The menu is the host's dropdown, which a test does not open: the item sets this
         (w.vm as unknown as { editingChannels: boolean }).editingChannels = true;
         await flushPromises();
-        const boxes = [...document.body.querySelectorAll('.channel-list label')].map(l => [l.textContent?.trim(), (l.querySelector('input') as HTMLInputElement).checked]);
+        const boxes = [...document.body.querySelectorAll('.channel-list label')].map(l => [l.querySelector('.channel-name')?.textContent?.trim(), (l.querySelector('input') as HTMLInputElement).checked]);
         // The channels the user can write to, and the one the checklist has that the user is not in any more
         expect(boxes).toEqual([['FENZ', false], ['Old channel', true], ['Police', true]]);
+        // The one the user cannot write to is marked, and the dialog says what that means
+        const marked = [...document.body.querySelectorAll('.channel-list label')].filter(l => l.textContent?.includes('read only')).map(l => l.querySelector('.channel-name')?.textContent?.trim());
+        expect(marked).toEqual(['Old channel']);
+        expect(document.body.textContent).toContain('also in channels you can only read');
         const save = () => [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Save channels') as HTMLButtonElement;
         expect(save().disabled).toBe(true);
         expect(document.body.textContent).toContain('Only people in the channels you tick can see this checklist');

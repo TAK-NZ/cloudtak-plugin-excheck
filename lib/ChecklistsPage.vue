@@ -143,6 +143,17 @@
                                         • {{ when(t.created) }}
                                     </template>
                                 </div>
+                                <div
+                                    class='text-secondary small text-break'
+                                    :title='t.channels ? "The channels that can see this template" : "The TAK Server does not say which channels a template is in, and this one was not made here"'
+                                >
+                                    <template v-if='t.channels'>
+                                        Channels: {{ t.channels.join(", ") }}
+                                    </template>
+                                    <template v-else>
+                                        Channels: not known
+                                    </template>
+                                </div>
                             </div>
                             <div class='d-flex align-items-center gap-2 pe-2'>
                                 <button
@@ -187,6 +198,7 @@
     <UploadDialog
         v-if='uploading'
         :relay='relay'
+        :channels='channels'
         @close='uploading = false'
         @created='uploaded'
     />

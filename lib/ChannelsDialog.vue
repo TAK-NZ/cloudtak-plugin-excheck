@@ -25,8 +25,15 @@
                 <ChannelSelect
                     v-model='selected'
                     :options='options'
+                    :read-only='readOnly'
                     :disabled='busy'
                 />
+                <div
+                    v-if='readOnly.length'
+                    class='small text-secondary mt-2'
+                >
+                    The checklist is also in channels you can only read. It stays in them until you untick them, and once you do you cannot add them again.
+                </div>
                 <div class='small text-secondary mt-2'>
                     Only people in the channels you tick can see this checklist, in CloudTAK, ATAK and WinTAK.
                     Only the person who started the checklist can change them.
@@ -84,6 +91,8 @@ const selected = ref<string[]>([]);
 /** The channels the user can choose from, and the checklist's own, so that one the user has since left can be seen */
 const options = computed(() => [...new Set([...props.available, ...current.value])].sort((a, b) => a.localeCompare(b)));
 
+/** Channels of the checklist that the user cannot write to, so cannot choose again once they are taken off */
+const readOnly = computed(() => current.value.filter(channel => !props.available.includes(channel)));
 const unchanged = computed(() => selected.value.length === current.value.length && selected.value.every(c => current.value.includes(c)));
 
 function asError(err: unknown): Error {

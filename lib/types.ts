@@ -52,8 +52,9 @@ export interface TemplateListItem {
     description: string;
     creator: string;
     created: string;
+    /** The channels the template was stored in. Missing for a template made elsewhere: the TAK Server does not say which channels a file is in */
+    channels?: string[];
 }
-
 export interface ChecklistProgress {
     uid: string;
     name: string;
@@ -77,4 +78,11 @@ export interface DataSyncChoice {
     guid: string;
     name: string;
     writable: boolean;
+}
+/** An Event of the Event Board, as far as linking a checklist to it needs */
+export interface EventChoice {
+    id: string;
+    name: string;
+    active: boolean;
+    metadata: Record<string, unknown>;
 }

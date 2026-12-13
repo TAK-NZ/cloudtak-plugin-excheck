@@ -62,8 +62,15 @@
                                 :disabled='busy || savedUid !== ""'
                             />
                             <div class='small text-secondary mt-1'>
-                                Only people in these channels see the template. <template v-if='editing'>
-                                    The channels of the original are not known, so choose them again.
+                                Only people in these channels see the template.
+                                <template v-if='editing && known === undefined'>
+                                    The channels of the original are not known (it was made in ATAK or WinTAK, or before CloudTAK kept them), so choose them again.
+                                </template>
+                                <template v-else-if='editing && left.length'>
+                                    The original is also in {{ left.join(", ") }}, which you cannot write to, so the new template is not.
+                                </template>
+                                <template v-else-if='editing'>
+                                    These are the channels of the original.
                                 </template>
                             </div>
                         </div>
@@ -385,7 +392,10 @@ const savedUid = ref('');
 /** The channels the user is subscribed to and can write to, and the ones chosen for the template */
 const channels = ref<string[]>([]);
 const chosen = ref<string[]>([]);
-
+/** The channels the template being edited was stored in, undefined when that is not known */
+const known = ref<string[] | undefined>();
+/** Channels of the original that the user cannot choose from, so the new template cannot be in them */
+const left = computed(() => (known.value ?? []).filter(channel => !channels.value.includes(channel)));
 const shownProblems = computed(() => tried.value && draft.value ? problems(draft.value, chosen.value) : []);
 
 /** The choices of a list column, with a value a task already has that is not among them */
@@ -433,12 +443,11 @@ async function save(): Promise<void> {
 }
 
 onMounted(async () => {
-    void props.api.packages.channels().then((list) => {
+    const listing = props.api.packages.channels().then((list) => {
         channels.value = list;
     }).catch(() => {
         // The editor then says the user has no channel to write to
     });
-
     if (!editing.value) {
         draft.value = blankDraft();
         loading.value = false;
@@ -447,6 +456,10 @@ onMounted(async () => {
 
     try {
         draft.value = draftFromTemplate(await props.relay.template(source.value));
+        // The channels of the original to begin with, those of them the user can choose from. A failure to ask leaves them to the user
+        known.value = await props.relay.templateChannels(source.value).catch(() => undefined);
+        await listing;
+        if (known.value) chosen.value = known.value.filter(channel => channels.value.includes(channel));
     } catch (err) {
         error.value = asError(err);
     } finally {

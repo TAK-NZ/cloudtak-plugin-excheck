@@ -1,5 +1,5 @@
 import { RELAY_PATH, REQUEST_TIMEOUT_MS } from './constants.ts';
-import type { Checklist, ChecklistDetails, ChecklistProgress, ChecklistTask, Host, TemplateListItem } from './types.ts';
+import type { Checklist, ChecklistDetails, ChecklistProgress, ChecklistTask, EventChoice, Host, TemplateListItem } from './types.ts';
 
 /** A failed request to the relay. `status` is the HTTP status, 0 when the server could not be reached */
 export class RelayError extends Error {
@@ -85,6 +85,18 @@ export default class ExCheckRelay {
         return body.metadata && typeof body.metadata === 'object' ? body.metadata : {};
     }
 
+    /** The Events that are going on, newest first, with their metadata: the links to checklists are in it */
+    async events(): Promise<EventChoice[]> {
+        const body = await this.send<{ items?: Array<Partial<EventChoice>> }>('/api/core/event?limit=200&sort=created&order=desc');
+        return (body.items ?? [])
+            .filter(item => typeof item.id === 'string' && typeof item.name === 'string' && item.active !== false)
+            .map(item => ({
+                id: String(item.id),
+                name: String(item.name),
+                active: item.active !== false,
+                metadata: item.metadata && typeof item.metadata === 'object' ? item.metadata : {},
+            }));
+    }
     async setEventMetadata(event: string, metadata: Record<string, unknown>): Promise<void> {
         await this.send(`/api/core/event/${encodeURIComponent(event)}`, { method: 'PATCH', body: { metadata } });
     }
@@ -173,8 +185,13 @@ export default class ExCheckRelay {
         return (await this.request<UidAnswer>('/template', { method: 'POST', body: { template, channels } })).uid;
     }
 
-    async createTemplateFromCSV(csv: string, name: string, description: string): Promise<string> {
-        return (await this.request<UidAnswer>('/template/csv', { method: 'POST', body: { csv, name, description } })).uid;
+    /** The channels a template was stored in, or undefined when that is not known (a template made elsewhere) */
+    async templateChannels(uid: string): Promise<string[] | undefined> {
+        return (await this.request<{ channels?: string[] }>(`/template/${encodeURIComponent(uid)}/channels`)).channels;
+    }
+    /** `channels` are the channels that can see the template. Without them it is visible to all of the user's channels */
+    async createTemplateFromCSV(csv: string, name: string, description: string, channels?: string[]): Promise<string> {
+        return (await this.request<UidAnswer>('/template/csv', { method: 'POST', body: { csv, name, description, channels } })).uid;
     }
 
     async deleteTemplate(uid: string): Promise<void> {

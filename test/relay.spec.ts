@@ -75,6 +75,32 @@ describe('ExCheckRelay', () => {
         expect(JSON.parse(String(calls[2].init.body))).toEqual({ csv: 'a\nb\nc', name: 'Roads', description: 'Close roads' });
     });
 
+    it('asks for the channels of a template, and sends the channels for a CSV', async () => {
+        const { relay, calls } = setup((url) => url.endsWith('/channels') ? json({ channels: ['Police', 'FENZ'] }) : json({ uid: 'new-template' }));
+        expect(await relay.templateChannels('tpl 1')).toEqual(['Police', 'FENZ']);
+        expect(calls[0].url).toBe('https://cot.test/api/marti/excheck/template/tpl%201/channels');
+        expect(await relay.createTemplateFromCSV('a\nb\nc', 'Roads', 'Close roads', ['Police'])).toBe('new-template');
+        expect(JSON.parse(String(calls[1].init.body))).toEqual({ csv: 'a\nb\nc', name: 'Roads', description: 'Close roads', channels: ['Police'] });
+    });
+    it('lists the Events that are going on, with their metadata', async () => {
+        const { relay, calls } = setup(() => json({
+            items: [
+                { id: 'e1', name: 'Flood', active: true, metadata: { excheck: { checklists: ['c1'] } } },
+                { id: 'e2', name: 'Over', active: false, metadata: {} },
+                { id: 'e3', name: 'No metadata', active: true },
+                { name: 'No id', active: true },
+            ],
+        }));
+        expect(await relay.events()).toEqual([
+            { id: 'e1', name: 'Flood', active: true, metadata: { excheck: { checklists: ['c1'] } } },
+            { id: 'e3', name: 'No metadata', active: true, metadata: {} },
+        ]);
+        expect(calls[0].url).toBe('https://cot.test/api/core/event?limit=200&sort=created&order=desc');
+    });
+    it('has no channels for a template that was not made here', async () => {
+        const { relay } = setup(() => json({}));
+        expect(await relay.templateChannels('old')).toBeUndefined();
+    });
     it('turns an error answer into a RelayError with the message of the server', async () => {
         const { relay } = setup(() => json({ status: 404, message: 'The checklist was not found on the TAK Server' }, 404));
         const err = await relay.checklist('gone').catch(e => e);

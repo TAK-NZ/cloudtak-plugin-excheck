@@ -21,6 +21,15 @@
                         </div>
                         <div
                             class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
+                            @click='linkingEvent = true'
+                        >
+                            <IconLayoutKanban
+                                :size='32'
+                                stroke='1'
+                            /><span class='mx-2'>Event Board</span>
+                        </div>
+                        <div
+                            class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
                             @click='editingChannels = true'
                         >
                             <IconUsersGroup
@@ -210,6 +219,13 @@
         @close='linking = false'
         @changed='load(true)'
     />
+    <LinkEventDialog
+        v-if='linkingEvent && checklist'
+        :relay='relay'
+        :checklist='checklist.details.uid'
+        :name='checklist.details.name'
+        @close='linkingEvent = false'
+    />
     <ChannelsDialog
         v-if='editingChannels && checklist'
         :relay='relay'
@@ -243,7 +259,7 @@ import { useRoute, useRouter } from 'vue-router';
 import type { PluginAPI } from '@tak-ps/cloudtak';
 import { TablerAlert, TablerDropdown, TablerIconButton, TablerLoading, TablerNone, TablerPillGroup, TablerRefreshButton } from '@tak-ps/vue-tabler';
 import {
-    IconAccessPoint, IconCloudPin, IconDotsVertical, IconDownload, IconFile, IconTemplate, IconTrash, IconUsersGroup,
+    IconAccessPoint, IconCloudPin, IconDotsVertical, IconDownload, IconFile, IconLayoutKanban, IconTemplate, IconTrash, IconUsersGroup,
 } from '@tabler/icons-vue';
 import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
 import MissionBadge from './MissionBadge.vue';
@@ -251,6 +267,7 @@ import ProgressBar from './ProgressBar.vue';
 import TaskCard from './TaskCard.vue';
 import ChannelsDialog from './ChannelsDialog.vue';
 import LinkDialog from './LinkDialog.vue';
+import LinkEventDialog from './LinkEventDialog.vue';
 import SaveTemplateDialog from './SaveTemplateDialog.vue';
 import StopDialog from './StopDialog.vue';
 import { LIST_ROUTE, POLL_MS, PUSH_DELAY_MS, TOOL } from './constants.ts';
@@ -285,6 +302,7 @@ const missions = ref<DataSyncChoice[]>([]);
 const callsign = ref('CloudTAK User');
 
 const linking = ref(false);
+const linkingEvent = ref(false);
 const editingChannels = ref(false);
 /** The channels the user is subscribed to and can write to */
 const channels = ref<string[]>([]);

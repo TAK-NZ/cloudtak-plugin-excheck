@@ -24,10 +24,17 @@
                     :disabled='disabled'
                     @change='toggle(channel)'
                 >
-                <span
-                    class='form-check-label'
-                    v-text='channel'
-                />
+                <span class='form-check-label'>
+                    <span
+                        class='channel-name'
+                        v-text='channel'
+                    />
+                    <span
+                        v-if='readOnly?.includes(channel)'
+                        class='badge bg-secondary-lt ms-2'
+                        title='You can see this channel but not write to it'
+                    >read only</span>
+                </span>
             </label>
         </div>
     </div>
@@ -39,6 +46,8 @@ const props = defineProps<{
     /** The channels chosen */
     modelValue: string[];
     disabled?: boolean;
+    /** Channels in the list that the user can see but not write to, which are marked */
+    readOnly?: string[];
 }>();
 
 const emit = defineEmits<{

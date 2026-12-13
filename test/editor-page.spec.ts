@@ -35,7 +35,7 @@ import type ExCheckRelay from '../lib/relay.ts';
 import type { Checklist } from '../lib/types.ts';
 import { checklist } from './fixtures.ts';
 
-type Relay = { [K in 'template' | 'createTemplate' | 'deleteTemplate']: ReturnType<typeof vi.fn> };
+type Relay = { [K in 'template' | 'createTemplate' | 'deleteTemplate' | 'templateChannels']: ReturnType<typeof vi.fn> };
 
 function stubRelay(): Relay & ExCheckRelay {
     const relay: Relay = {
@@ -47,6 +47,8 @@ function stubRelay(): Relay & ExCheckRelay {
         }),
         createTemplate: vi.fn(async () => 'new-template'),
         deleteTemplate: vi.fn(async () => undefined),
+        // Where the original was stored, which the editor asks for when editing
+        templateChannels: vi.fn(async () => ['FENZ']),
     };
     return relay as Relay & ExCheckRelay;
 }
@@ -203,6 +205,44 @@ describe('an existing template', () => {
         expect((w.find('input[maxlength="200"]').element as HTMLInputElement).value).toBe('Cordon and Evacuation');
     });
 
+    it('starts with the channels the original was stored in, and saves the new template in them', async () => {
+        const relay = stubRelay();
+        const w = await mountEditor(relay, false);
+        expect(relay.templateChannels).toHaveBeenCalledWith('old-template');
+        const boxes = w.findAll('.channel-list input').map(b => (b.element as HTMLInputElement).checked);
+        // The channels offered are Police and FENZ, and the original is in FENZ only
+        expect(boxes).toEqual([false, true]);
+        expect(w.text()).toContain('These are the channels of the original.');
+        await button(w, 'Save template').trigger('click');
+        await flushPromises();
+        expect(relay.createTemplate.mock.calls[0][1]).toEqual(['FENZ']);
+    });
+    it('says so when the channels of the original are not known, and makes the user choose', async () => {
+        const relay = stubRelay();
+        relay.templateChannels.mockResolvedValue(undefined);
+        const w = await mountEditor(relay, false);
+        expect(w.findAll('.channel-list input').every(b => !(b.element as HTMLInputElement).checked)).toBe(true);
+        expect(w.text()).toContain('The channels of the original are not known');
+        await button(w, 'Save template').trigger('click');
+        await flushPromises();
+        expect(relay.createTemplate).not.toHaveBeenCalled();
+    });
+    it('leaves out a channel of the original that the user cannot write to, and says so', async () => {
+        const relay = stubRelay();
+        relay.templateChannels.mockResolvedValue(['FENZ', 'Defence']);
+        const w = await mountEditor(relay, false);
+        expect(w.text()).toContain('The original is also in Defence');
+        await button(w, 'Save template').trigger('click');
+        await flushPromises();
+        expect(relay.createTemplate.mock.calls[0][1]).toEqual(['FENZ']);
+    });
+    it('still opens when the channels of the original cannot be asked for', async () => {
+        const relay = stubRelay();
+        relay.templateChannels.mockRejectedValue(new Error('Gateway'));
+        const w = await mountEditor(relay, false);
+        expect(rows(w)).toHaveLength(7);
+        expect(w.text()).toContain('The channels of the original are not known');
+    });
     it('shows the error when it cannot be read', async () => {
         const relay = stubRelay();
         relay.template.mockRejectedValue(new Error('Not found'));
