@@ -4,20 +4,15 @@ import type { PluginAPI, PluginInstance } from '@tak-ps/cloudtak';
 import { IconChecklist } from '@tabler/icons-vue';
 import ChecklistsPage from './lib/ChecklistsPage.vue';
 import ChecklistPage from './lib/ChecklistPage.vue';
-import EventCardRow from './lib/EventCardRow.vue';
-import EventTab from './lib/EventTab.vue';
-import GateDialog from './lib/GateDialog.vue';
-import GateSetting from './lib/GateSetting.vue';
 import MissionTab from './lib/MissionTab.vue';
 import TemplateEditorPage from './lib/TemplateEditorPage.vue';
 import ExCheckRelay from './lib/relay.ts';
 import ProgressStore from './lib/progressStore.ts';
-import { linkedChecklists } from './lib/eventLinks.ts';
-import { GATE_KEY, gateOn, incomplete } from './lib/gate.ts';
+import { addColumnRule, addEventParts } from './lib/boardParts.ts';
 import { host } from './lib/host.ts';
 import { wrap } from './lib/wrap.ts';
 import {
-    EDIT_TEMPLATE_PATH, EDIT_TEMPLATE_ROUTE, EVENT_TAB_KEY, LIST_PATH, LIST_ROUTE, MENU_KEY, MISSION_TAB_KEY, NEW_TEMPLATE_PATH, NEW_TEMPLATE_ROUTE, TOOL, VIEW_PATH, VIEW_ROUTE,
+    EDIT_TEMPLATE_PATH, EDIT_TEMPLATE_ROUTE, LIST_PATH, LIST_ROUTE, MENU_KEY, MISSION_TAB_KEY, NEW_TEMPLATE_PATH, NEW_TEMPLATE_ROUTE, VIEW_PATH, VIEW_ROUTE,
 } from './lib/constants.ts';
 
 /**
@@ -28,7 +23,7 @@ export default class ExCheckPlugin implements PluginInstance {
     api: PluginAPI;
     relay: ExCheckRelay;
     progress: ProgressStore;
-    private stopPush?: () => void;
+    private undoBoard: Array<() => void> = [];
 
     constructor(api: PluginAPI) {
         this.api = api;
@@ -84,8 +79,8 @@ export default class ExCheckPlugin implements PluginInstance {
 
         // Each of these needs a part of the app that an older CloudTAK does not have. The plugin works without it
         this.optional('the tab on a Data Sync', () => this.addMissionTab());
-        this.optional('the tab and card row of an Event', () => this.addEventParts());
-        this.optional('the rule of a Column', () => this.addColumnRule());
+        this.optional('the tab and card row of an Event', () => this.undoBoard.push(addEventParts(this.api, this.relay, this.progress)));
+        this.optional('the rule of a Column', () => this.undoBoard.push(addColumnRule(this.api, this.relay)));
     }
 
     private optional(what: string, add: () => void): void {
@@ -106,57 +101,8 @@ export default class ExCheckPlugin implements PluginInstance {
             component: wrap<{ guid: string; name: string; tool?: string }>('ExCheckMissionTab', 'mission', mission => h(MissionTab, { api, relay, mission })),
         });
     }
-    // The tab on the page of an Event of the Event Board, and the progress on its card. Both come from the checklists the
-    // Event links to, which are kept in its metadata
-    private addEventParts(): void {
-        const { api, relay, progress } = this;
-        type EventProp = { id: string; name: string; active: boolean; metadata: Record<string, unknown>; editable: boolean };
-        this.api.eventTabs.add({
-            key: EVENT_TAB_KEY,
-            label: 'Checklists',
-            icon: IconChecklist,
-            component: wrap<EventProp>('ExCheckEventTab', 'event', event => h(EventTab, { api, relay, event })),
-        });
-        this.api.eventCardRows.add({
-            key: EVENT_TAB_KEY,
-            match: event => linkedChecklists(event.metadata).length > 0,
-            component: wrap<EventProp>('ExCheckEventCardRow', 'event', event => h(EventCardRow, { store: progress, event })),
-        });
-        // An announcement makes the cards read the progress of that checklist again
-        const push = this.api.missions.changes(TOOL).subscribe(change => progress.invalidate(change.name));
-        this.stopPush = () => push.unsubscribe();
-    }
-    // A Column can say that an Event moves there only when its checklists are complete
-    private addColumnRule(): void {
-        const { relay } = this;
-        this.api.boardColumnRules.add({
-            key: GATE_KEY,
-            settings: GateSetting,
-            check: async ({ event, setting }) => {
-                if (!gateOn(setting)) return undefined;
-                // The links as the Event has them now, the board may have been drawn before one was added
-                const metadata = await relay.eventMetadata(event.id).catch(() => event.metadata);
-                const items = await incomplete(relay, metadata);
-                if (!items.length) return undefined;
-                return { title: 'Finish the checklist first', component: GateDialog, props: { items } };
-            },
-        });
-    }
-
     async disable(): Promise<void> {
-        this.stopPush?.();
-        this.stopPush = undefined;
-        for (const remove of [
-            () => this.api.eventTabs.remove(EVENT_TAB_KEY),
-            () => this.api.eventCardRows.remove(EVENT_TAB_KEY),
-            () => this.api.boardColumnRules.remove(GATE_KEY),
-        ]) {
-            try {
-                remove();
-            } catch {
-                // Already removed
-            }
-        }
+        for (const undo of this.undoBoard.splice(0)) undo();
         try {
             this.api.missionTabs.remove(MISSION_TAB_KEY);
         } catch {

@@ -7,7 +7,7 @@ const nav = vi.hoisted(() => ({ push: vi.fn() }));
 
 vi.mock('vue-router', () => ({
     useRoute: () => ({ params: {}, query: {} }),
-    useRouter: () => ({ push: nav.push, replace: vi.fn(), back: vi.fn() }),
+    useRouter: () => ({ push: nav.push, replace: vi.fn(), back: vi.fn(), hasRoute: () => true }),
 }));
 
 vi.mock('../lib/host.ts', () => ({

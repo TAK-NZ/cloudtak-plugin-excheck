@@ -51,7 +51,7 @@
 <script setup lang='ts'>
 import { useRouter } from 'vue-router';
 import ProgressBar from './ProgressBar.vue';
-import { VIEW_ROUTE } from './constants.ts';
+import { openChecklist } from './openChecklist.ts';
 import type { GateItem } from './gate.ts';
 
 defineProps<{
@@ -77,7 +77,7 @@ function summary(item: GateItem): string {
 }
 
 function open(uid: string): void {
-    void router.push({ name: VIEW_ROUTE, params: { uid } });
+    openChecklist(router, uid);
     emit('close');
 }
 </script>

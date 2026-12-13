@@ -131,7 +131,8 @@ import PickChecklistDialog from './PickChecklistDialog.vue';
 import ProgressBar from './ProgressBar.vue';
 import StartDialog from './StartDialog.vue';
 import { MAX_LINKS, linkedChecklists, withChecklist, withoutChecklist } from './eventLinks.ts';
-import { PUSH_DELAY_MS, TOOL, VIEW_ROUTE } from './constants.ts';
+import { PUSH_DELAY_MS, TOOL } from './constants.ts';
+import { openChecklist } from './openChecklist.ts';
 import { when } from './model.ts';
 import type ExCheckRelay from './relay.ts';
 import type { ChecklistDetails, ChecklistProgress, DataSyncChoice, TemplateListItem } from './types.ts';
@@ -263,7 +264,7 @@ async function started(uid: string): Promise<void> {
 }
 
 function open(uid: string): void {
-    void router.push({ name: VIEW_ROUTE, params: { uid } });
+    openChecklist(router, uid);
 }
 
 /** After a short wait the progress of the changed checklists of the Event is read, or the list when one is not known */
