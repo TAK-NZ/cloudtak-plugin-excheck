@@ -9,62 +9,73 @@
                     />
                 </TablerIconButton>
                 <template #dropdown>
-                    <div class='col-12'>
-                        <div
-                            class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
-                            @click='linking = true'
-                        >
+                    <MenuDropdownItem
+                        label='Data Sync'
+                        @click='linking = true'
+                    >
+                        <template #icon>
                             <IconCloudPin
-                                :size='32'
-                                stroke='1'
-                            /><span class='mx-2'>Data Sync</span>
-                        </div>
-                        <div
-                            class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
-                            @click='linkingEvent = true'
-                        >
+                                :size='18'
+                                stroke='1.5'
+                            />
+                        </template>
+                    </MenuDropdownItem>
+                    <MenuDropdownItem
+                        label='Event Board'
+                        @click='linkingEvent = true'
+                    >
+                        <template #icon>
                             <IconLayoutKanban
-                                :size='32'
-                                stroke='1'
-                            /><span class='mx-2'>Event Board</span>
-                        </div>
-                        <div
-                            class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
-                            @click='editingChannels = true'
-                        >
+                                :size='18'
+                                stroke='1.5'
+                            />
+                        </template>
+                    </MenuDropdownItem>
+                    <MenuDropdownItem
+                        label='Channels'
+                        @click='editingChannels = true'
+                    >
+                        <template #icon>
                             <IconUsersGroup
-                                :size='32'
-                                stroke='1'
-                            /><span class='mx-2'>Channels</span>
-                        </div>
-                        <div
-                            class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
-                            @click='downloadRecord'
-                        >
+                                :size='18'
+                                stroke='1.5'
+                            />
+                        </template>
+                    </MenuDropdownItem>
+                    <MenuDropdownItem
+                        label='Download Record (CSV)'
+                        @click='downloadRecord'
+                    >
+                        <template #icon>
                             <IconDownload
-                                :size='32'
-                                stroke='1'
-                            /><span class='mx-2'>Download Record (CSV)</span>
-                        </div>
-                        <div
-                            class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
-                            @click='downloadTemplate'
-                        >
+                                :size='18'
+                                stroke='1.5'
+                            />
+                        </template>
+                    </MenuDropdownItem>
+                    <MenuDropdownItem
+                        label='Download Template (CSV)'
+                        @click='downloadTemplate'
+                    >
+                        <template #icon>
                             <IconFile
-                                :size='32'
-                                stroke='1'
-                            /><span class='mx-2'>Download Template (CSV)</span>
-                        </div>
-                        <div
-                            class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2 text-danger'
-                            @click='stopping = true'
-                        >
+                                :size='18'
+                                stroke='1.5'
+                            />
+                        </template>
+                    </MenuDropdownItem>
+                    <MenuDropdownItem
+                        label='Stop and Delete'
+                        danger
+                        @click='stopping = true'
+                    >
+                        <template #icon>
                             <IconTrash
-                                :size='32'
-                                stroke='1'
-                            /><span class='mx-2'>Stop and Delete</span>
-                        </div>
-                    </div>
+                                :size='18'
+                                stroke='1.5'
+                            />
+                        </template>
+                    </MenuDropdownItem>
                 </template>
             </TablerDropdown>
             <TablerRefreshButton
@@ -128,6 +139,7 @@ import {
     IconCloudPin, IconDotsVertical, IconDownload, IconFile, IconLayoutKanban, IconTrash, IconUsersGroup,
 } from '@tabler/icons-vue';
 import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
+import MenuDropdownItem from '../../../src/components/CloudTAK/util/MenuDropdownItem.vue';
 import ChannelsDialog from './ChannelsDialog.vue';
 import ChecklistView from './ChecklistView.vue';
 import LinkDialog from './LinkDialog.vue';

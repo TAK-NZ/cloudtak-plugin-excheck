@@ -1,18 +1,19 @@
 <template>
     <TablerModal size='lg'>
-        <div class='modal-status bg-red' />
         <button
             type='button'
             class='btn-close'
             aria-label='Close'
+            :disabled='busy'
             @click='emit("close")'
         />
-        <div class='modal-header text-body'>
+        <div class='modal-status bg-red' />
+        <div class='modal-header text-center py-4 justify-content-center text-body'>
             <div class='modal-title'>
                 Stop {{ name }}
             </div>
         </div>
-        <div class='modal-body text-body'>
+        <div class='modal-body text-body text-center py-4'>
             <TablerAlert
                 v-if='error'
                 :err='error'
@@ -22,49 +23,44 @@
                 The TAK Server keeps no archive, so download a record first if you want one.
             </p>
             <p v-text='who' />
-            <div class='d-flex gap-2'>
-                <button
-                    class='btn btn-outline-secondary'
-                    @click='emit("download")'
-                >
-                    <IconDownload
-                        :size='18'
-                        stroke='1.5'
-                        class='me-1'
-                    />Download a record (CSV)
-                </button>
-            </div>
-            <div class='d-flex mt-3'>
-                <button
-                    v-if='!stoppedWithNote'
-                    class='btn btn-secondary'
-                    @click='emit("close")'
-                >
-                    Cancel
-                </button>
-                <button
-                    v-if='stoppedWithNote'
-                    class='btn btn-primary ms-auto'
-                    @click='emit("stopped")'
-                >
-                    Close
-                </button>
-                <button
-                    v-else
-                    class='btn btn-danger ms-auto'
-                    :disabled='busy'
-                    @click='stop'
-                >
-                    {{ busy ? 'Stopping' : 'Stop and delete' }}
-                </button>
-            </div>
+            <button
+                class='btn btn-outline-secondary'
+                @click='emit("download")'
+            >
+                <IconDownload
+                    :size='18'
+                    stroke='1.5'
+                    class='me-1'
+                />Download a record (CSV)
+            </button>
+        </div>
+        <div class='modal-footer'>
+            <button
+                v-if='stoppedWithNote'
+                class='btn btn-primary'
+                @click='emit("stopped")'
+            >
+                Close
+            </button>
+            <button
+                v-else
+                class='btn btn-danger'
+                :disabled='busy'
+                @click='stop'
+            >
+                <IconTrash
+                    :size='24'
+                    stroke='1'
+                    class='me-2'
+                />{{ busy ? 'Stopping' : 'Stop and delete' }}
+            </button>
         </div>
     </TablerModal>
 </template>
 <script setup lang='ts'>
 import { computed, onMounted, ref } from 'vue';
 import { TablerAlert, TablerModal } from '@tak-ps/vue-tabler';
-import { IconDownload } from '@tabler/icons-vue';
+import { IconDownload, IconTrash } from '@tabler/icons-vue';
 import { eventsOf } from './eventLinks.ts';
 import type ExCheckRelay from './relay.ts';
 

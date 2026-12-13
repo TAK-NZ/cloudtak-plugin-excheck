@@ -581,7 +581,7 @@ describe('the order and the scope of the list of checklists', () => {
         await flushPromises();
         expect(wrapper.findAll('label').some(b => b.text().startsWith('Not on an Event'))).toBe(false);
         await wrapper.findAll('label').find(b => b.text() === 'Overdue 2')?.trigger('click');
-        await wrapper.find('input[type="search"]').setValue('middle');
+        await wrapper.find('input[type="text"]').setValue('middle');
         expect(names(wrapper)).toEqual(['Middle one']);
     });
 });

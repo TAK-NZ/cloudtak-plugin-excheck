@@ -25,13 +25,12 @@
                 <div class='small text-secondary mb-2'>
                     Tick the Events that {{ name }} belongs to. An Event shows the progress of its checklists on its card and on its Checklists tab.
                 </div>
-                <input
+                <TablerInput
                     v-model='filter'
-                    class='form-control mb-2'
-                    type='text'
-                    placeholder='Filter Events'
-                    aria-label='Filter Events'
-                >
+                    class='mb-2'
+                    icon='search'
+                    placeholder='Filter Events...'
+                />
                 <div
                     v-if='!events.length'
                     class='alert alert-warning mb-0'
@@ -86,7 +85,7 @@
 </template>
 <script setup lang='ts'>
 import { computed, onMounted, ref } from 'vue';
-import { TablerAlert, TablerLoading, TablerModal } from '@tak-ps/vue-tabler';
+import { TablerAlert, TablerInput, TablerLoading, TablerModal } from '@tak-ps/vue-tabler';
 import { channelGap, linkedChecklists } from './eventLinks.ts';
 import type ExCheckRelay from './relay.ts';
 import type { EventChoice } from './types.ts';

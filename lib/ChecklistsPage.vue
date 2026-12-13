@@ -44,13 +44,12 @@
                         { value: "templates", label: `Templates (${templates.length})` },
                     ]'
                 />
-                <input
+                <TablerInput
                     v-model='filter'
-                    class='form-control mt-2 mb-3'
-                    type='search'
-                    :placeholder='tab === "active" ? "Filter checklists" : "Filter templates"'
-                    :aria-label='tab === "active" ? "Filter checklists" : "Filter templates"'
-                >
+                    class='mt-2 mb-3'
+                    icon='search'
+                    :placeholder='tab === "active" ? "Filter checklists..." : "Filter templates..."'
+                />
                 <TablerLoading
                     v-if='initial'
                     desc='Loading checklists'
@@ -233,7 +232,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { PluginAPI } from '@tak-ps/cloudtak';
-import { TablerAlert, TablerDelete, TablerIconButton, TablerLoading, TablerNone, TablerPillGroup, TablerRefreshButton } from '@tak-ps/vue-tabler';
+import { TablerAlert, TablerDelete, TablerIconButton, TablerInput, TablerLoading, TablerNone, TablerPillGroup, TablerRefreshButton } from '@tak-ps/vue-tabler';
 import { IconFilePlus, IconPencil, IconPlayerPlay, IconUpload } from '@tabler/icons-vue';
 import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../../src/components/CloudTAK/util/StandardItem.vue';
