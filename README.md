@@ -5,7 +5,7 @@ CloudTAK plugin for ExCheck execution checklists. It lists the checklists and te
 ## What it does
 
 * **Checklists** menu entry with two lists. *Active* shows each checklist with its progress, how many tasks are overdue and the Data Sync it is linked to. *Templates* shows the templates, with a Start button.
-* **A checklist** shows its progress, a filter (all, open, overdue, done), the tasks under their phase headings and who completed each one and when. A large round button ticks a task or reopens it. A task opens for its notes and for the columns the template makes editable (a list column is a choice). The checklist is read again every 20 seconds while it is open and when the page comes back to the front.
+* **A checklist** shows its progress, a filter (all, open, overdue, done), the tasks under their phase headings and who completed each one and when. A large round button ticks a task or reopens it. A task opens for its notes and for the columns the template makes editable (a list column is a choice). The checklist is read again shortly after the TAK Server announces a change in it, and also every 20 seconds while it is open and when the page comes back to the front, because an announcement that is missed is not repeated. The progress on the Active list follows the same announcements.
 * **Saving is careful.** The TAK Server keeps the whole task as sent and the last write wins. Before it saves, the plugin reads the task and sends nothing if someone else changed it since it was loaded. It shows the task as it is now and says so.
 * **Start** a checklist from a template, with a name and a description, and optionally in a Data Sync you are subscribed to.
 * **Data Sync** (in the menu of a checklist): link the checklist to a Data Sync, which then lists it and tells its subscribers when a task changes, or unlink it. A checklist is linked to one Data Sync at a time, so linking it to another moves it.
@@ -17,7 +17,6 @@ CloudTAK plugin for ExCheck execution checklists. It lists the checklists and te
 
 ## Not in it yet
 
-* Updates pushed by the TAK Server. It reads the checklist on a timer.
 * A tab on the page of a Data Sync, and the link between an Event Board Event and its checklists. Both need extension points in the app.
 
 The plan is in TAK-NZ/CloudTAK#319.

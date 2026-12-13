@@ -234,7 +234,7 @@ import TaskCard from './TaskCard.vue';
 import LinkDialog from './LinkDialog.vue';
 import SaveTemplateDialog from './SaveTemplateDialog.vue';
 import StopDialog from './StopDialog.vue';
-import { LIST_ROUTE, POLL_MS } from './constants.ts';
+import { LIST_ROUTE, POLL_MS, PUSH_DELAY_MS, TOOL } from './constants.ts';
 import { reportCSV, templateCSV, fileName } from './csv.ts';
 import { saveBlob } from './host.ts';
 import {
@@ -273,6 +273,7 @@ let generation = 0;
 let poll: ReturnType<typeof setInterval> | undefined;
 let tick: ReturnType<typeof setInterval> | undefined;
 let unsubscribe: (() => void) | undefined;
+let pushed: ReturnType<typeof setTimeout> | undefined;
 
 const progress = computed(() => checklist.value ? progressOf(checklist.value, now.value) : { total: 0, done: 0, overdue: 0 });
 const counts = computed(() => checklist.value ? filterCounts(checklist.value, now.value) : { all: 0, open: 0, overdue: 0, done: 0 });
@@ -369,6 +370,19 @@ async function saveChange(task: ChecklistTask, edit: { notes: string; values: st
     await change(task, withValues(withNotes(task, edit.notes), edit.values));
 }
 
+/**
+ * The TAK Server said this checklist changed. Read it after a short wait, so that a run of changes is read once, and
+ * not while a save of this page is under way: the change it announces is that save
+ */
+function changed(): void {
+    if (pushed) clearTimeout(pushed);
+    pushed = setTimeout(() => {
+        pushed = undefined;
+        if (saving.value.size) changed();
+        else void load(true);
+    }, PUSH_DELAY_MS);
+}
+
 function templateSaved(): void {
     savingTemplate.value = false;
     notice.value = 'Saved as a template. It is in the Templates list.';
@@ -407,6 +421,12 @@ onMounted(async () => {
         if (typeof value === 'string' && value) callsign.value = value;
     });
 
+    const push = props.api.missions.changes(TOOL).subscribe((change) => {
+        if (change.name === uid.value) changed();
+    });
+    const stop = unsubscribe;
+    unsubscribe = () => { stop?.(); push.unsubscribe(); };
+
     poll = setInterval(() => {
         if (!document.hidden && saving.value.size === 0) void load(true);
     }, POLL_MS);
@@ -420,6 +440,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     generation++;
     unsubscribe?.();
+    if (pushed) clearTimeout(pushed);
     if (poll) clearInterval(poll);
     if (tick) clearInterval(tick);
     document.removeEventListener('visibilitychange', visible);

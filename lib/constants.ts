@@ -13,4 +13,8 @@ export const RELAY_PATH = '/api/marti/excheck';
 
 /** How often an open checklist is read again */
 export const POLL_MS = 20000;
+/** The TAK Server announces a change in a checklist, which is read this long after the last announcement so that a run of changes is read once */
+export const PUSH_DELAY_MS = 500;
+/** The tool name the TAK Server gives the Mission of a checklist */
+export const TOOL = 'ExCheck';
 export const REQUEST_TIMEOUT_MS = 30000;

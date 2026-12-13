@@ -204,7 +204,7 @@ import StandardItem from '../../../src/components/CloudTAK/util/StandardItem.vue
 import ProgressBar from './ProgressBar.vue';
 import StartDialog from './StartDialog.vue';
 import UploadDialog from './UploadDialog.vue';
-import { EDIT_TEMPLATE_ROUTE, NEW_TEMPLATE_ROUTE, VIEW_ROUTE } from './constants.ts';
+import { EDIT_TEMPLATE_ROUTE, NEW_TEMPLATE_ROUTE, PUSH_DELAY_MS, TOOL, VIEW_ROUTE } from './constants.ts';
 import { when } from './model.ts';
 import type ExCheckRelay from './relay.ts';
 import type { ChecklistDetails, ChecklistProgress, DataSyncChoice, TemplateListItem } from './types.ts';
@@ -230,6 +230,8 @@ const uploading = ref(false);
 const PROGRESS_CONCURRENCY = 4;
 let generation = 0;
 let unsubscribe: (() => void) | undefined;
+let pushed: ReturnType<typeof setTimeout> | undefined;
+const changedUids = new Set<string>();
 
 function matchesText(value: Array<string | undefined>): boolean {
     const text = filter.value.trim().toLowerCase();
@@ -277,6 +279,27 @@ async function refresh(): Promise<void> {
     }
 }
 
+/**
+ * The TAK Server said some checklists changed. After a short wait, the progress of those on the page is read again,
+ * or the whole list when one is not on the page, which is a checklist that was started or stopped
+ */
+function changed(uid: string): void {
+    changedUids.add(uid);
+    if (pushed) clearTimeout(pushed);
+    pushed = setTimeout(async () => {
+        pushed = undefined;
+        const uids = [...changedUids];
+        changedUids.clear();
+        if (loading.value) return;
+        const known = uids.every(u => active.value.some(c => c.uid === u));
+        if (!known) {
+            await refresh();
+        } else {
+            await loadProgress(active.value.filter(c => uids.includes(c.uid)), generation);
+        }
+    }, PUSH_DELAY_MS);
+}
+
 function open(uid: string): void {
     void router.push({ name: VIEW_ROUTE, params: { uid } });
 }
@@ -318,7 +341,8 @@ onMounted(async () => {
     const sub = props.api.missions.subscribed().subscribe((list) => {
         missions.value = list;
     });
-    unsubscribe = () => sub.unsubscribe();
+    const push = props.api.missions.changes(TOOL).subscribe((change) => changed(change.name));
+    unsubscribe = () => { sub.unsubscribe(); push.unsubscribe(); };
 
     void props.api.profile.get('tak_callsign').then((value) => {
         if (typeof value === 'string' && value) callsign.value = value;
@@ -330,5 +354,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     generation++;
     unsubscribe?.();
+    if (pushed) clearTimeout(pushed);
 });
 </script>

@@ -48,9 +48,19 @@ import type ExCheckRelay from '../lib/relay.ts';
 import type { Checklist, ChecklistTask } from '../lib/types.ts';
 import { checklist } from './fixtures.ts';
 
+/** The announcements of the TAK Server, which a test sends with `announce` */
+const pushes = vi.hoisted(() => ({ listeners: new Set<(change: { guid: string; name: string; tool: string }) => void>() }));
+const announce = (name: string) => pushes.listeners.forEach(listener => listener({ guid: 'g', name, tool: 'ExCheck' }));
 function stubApi(callsign = 'SAM'): PluginAPI {
     return {
         missions: {
+            changes: (tool: string) => ({
+                subscribe: (fn: (change: { guid: string; name: string; tool: string }) => void) => {
+                    expect(tool).toBe('ExCheck');
+                    pushes.listeners.add(fn);
+                    return { unsubscribe: () => pushes.listeners.delete(fn) };
+                },
+            }),
             subscribed: () => ({
                 subscribe: (fn: (list: unknown[]) => void) => {
                     fn([{ guid: 'g1', name: 'Op Kauri', writable: true }]);
@@ -82,6 +92,7 @@ function stubRelay(list: Checklist = checklist()): Relay & ExCheckRelay {
 let wrapper: VueWrapper | undefined;
 
 beforeEach(() => {
+    pushes.listeners.clear();
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] });
     vi.setSystemTime(new Date('2026-12-12T10:30:00.000Z'));
     nav.push.mockClear();
@@ -223,6 +234,46 @@ describe('the checklist page', () => {
         expect(relay.checklist).toHaveBeenCalledTimes(1);
     });
 
+    it('reads the checklist when the TAK Server says it changed, once for a run of changes', async () => {
+        const relay = stubRelay();
+        await mountChecklist(relay);
+        expect(relay.checklist).toHaveBeenCalledTimes(1);
+        announce('c1');
+        announce('c1');
+        announce('c1');
+        await vi.advanceTimersByTimeAsync(600);
+        expect(relay.checklist).toHaveBeenCalledTimes(2);
+    });
+    it('does not read the checklist for a change of another checklist', async () => {
+        const relay = stubRelay();
+        await mountChecklist(relay);
+        announce('other');
+        await vi.advanceTimersByTimeAsync(600);
+        expect(relay.checklist).toHaveBeenCalledTimes(1);
+    });
+    it('waits for its own save before it reads a change', async () => {
+        const relay = stubRelay();
+        let finish: () => void = () => undefined;
+        relay.putTask.mockImplementation(() => new Promise((resolve) => { finish = () => resolve({ created: false }); }));
+        const w = await mountChecklist(relay);
+        await w.find('[aria-label="Mark Register residents complete"]').trigger('click');
+        await flushPromises();
+        announce('c1');
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(relay.checklist).toHaveBeenCalledTimes(1);
+        finish();
+        await flushPromises();
+        await vi.advanceTimersByTimeAsync(600);
+        expect(relay.checklist).toHaveBeenCalledTimes(2);
+    });
+    it('stops listening when the page is closed', async () => {
+        const relay = stubRelay();
+        const w = await mountChecklist(relay);
+        expect(pushes.listeners.size).toBe(1);
+        w.unmount();
+        wrapper = undefined;
+        expect(pushes.listeners.size).toBe(0);
+    });
     it('filters the tasks', async () => {
         const w = await mountChecklist(stubRelay());
 
@@ -235,6 +286,27 @@ describe('the checklist page', () => {
     });
 });
 
+describe('the checklists page, when the TAK Server says a checklist changed', () => {
+    it('reads the progress of a checklist on the page', async () => {
+        const relay = stubRelay();
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay } });
+        await flushPromises();
+        expect(relay.progress).toHaveBeenCalledTimes(1);
+        announce('c1');
+        await vi.advanceTimersByTimeAsync(600);
+        expect(relay.progress).toHaveBeenCalledTimes(2);
+        expect(relay.progress).toHaveBeenLastCalledWith('c1');
+        expect(relay.active).toHaveBeenCalledTimes(1);
+    });
+    it('reads the list when the checklist is not on it', async () => {
+        const relay = stubRelay();
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay } });
+        await flushPromises();
+        announce('started-in-atak');
+        await vi.advanceTimersByTimeAsync(600);
+        expect(relay.active).toHaveBeenCalledTimes(2);
+    });
+});
 describe('the checklists page', () => {
     it('lists the active checklists with progress and opens one', async () => {
         const relay = stubRelay();
