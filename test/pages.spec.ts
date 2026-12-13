@@ -273,15 +273,10 @@ describe('the checklist page', () => {
         expect(boxes).toEqual([['FENZ', false], ['Old channel', true], ['Police', true]]);
         const save = () => [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Save channels') as HTMLButtonElement;
         expect(save().disabled).toBe(true);
-        // One channel ticked, then more: the note about several channels only shows with more than one
         expect(document.body.textContent).toContain('Only people in the channels you tick can see this checklist');
         expect(document.body.textContent).toContain('Only the person who started the checklist can change them');
-        expect(document.body.textContent).toContain('may not show for everyone');
-        (document.body.querySelectorAll('.channel-list label input')[1] as HTMLInputElement).click();
-        await flushPromises();
+        // Nothing is said about several channels: what happens to a task someone outside one of them saves has not been seen on a server
         expect(document.body.textContent).not.toContain('may not show for everyone');
-        (document.body.querySelectorAll('.channel-list label input')[1] as HTMLInputElement).click();
-        await flushPromises();
         (document.body.querySelectorAll('.channel-list label input')[0] as HTMLInputElement).click();
         await flushPromises();
         save().click();
