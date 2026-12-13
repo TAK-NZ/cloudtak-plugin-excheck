@@ -388,9 +388,18 @@ async function saveChange(task: ChecklistTask, edit: { notes: string; values: st
     await change(task, withValues(withNotes(task, edit.notes), edit.values));
 }
 
-async function added(): Promise<void> {
+/**
+ * A task that was added is read back. The TAK Server answers that it saved the task, so a task that is still not in the
+ * checklist after a moment is shown as a warning, not left to look as if it was never added
+ */
+async function added(taskUid: string): Promise<void> {
     adding.value = false;
-    await load(true);
+    for (let attempt = 0; attempt < 3; attempt++) {
+        await load(true);
+        if (checklist.value?.tasks.some(task => task.uid === taskUid)) return;
+        await new Promise(resolve => setTimeout(resolve, 1500));
+    }
+    notice.value = 'The TAK Server saved the new task but does not list it in the checklist.';
 }
 
 function templateSaved(): void {

@@ -82,7 +82,7 @@ function stubRelay(list: Checklist = checklist()): Relay & ExCheckRelay {
 let wrapper: VueWrapper | undefined;
 
 beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] });
     vi.setSystemTime(new Date('2026-12-12T10:30:00.000Z'));
     nav.push.mockClear();
     nav.replace.mockClear();
@@ -221,6 +221,36 @@ describe('the checklist page', () => {
         vi.advanceTimersByTime(60000);
         await flushPromises();
         expect(relay.checklist).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads the checklist back after a task was added, and says nothing when it is listed', async () => {
+        const relay = stubRelay();
+        const w = await mountChecklist(relay);
+        const added = checklist();
+        added.tasks.push({ uid: 'new-task', number: 7, lineBreak: false, bgColor: '', values: ['Check the radios', '', ''], status: 'Pending' });
+        relay.checklist.mockImplementation(async () => structuredClone(added));
+
+        await (w.vm as unknown as { added(uid: string): Promise<void> }).added('new-task');
+        await flushPromises();
+
+        expect(cards(w)).toHaveLength(6);
+        expect(w.find('[role="status"]').exists()).toBe(false);
+    });
+
+    it('warns when the TAK Server saved a task but does not list it', async () => {
+        const relay = stubRelay();
+        const w = await mountChecklist(relay);
+        const calls = relay.checklist.mock.calls.length;
+
+        const pending = (w.vm as unknown as { added(uid: string): Promise<void> }).added('new-task');
+        await vi.advanceTimersByTimeAsync(5000);
+        await pending;
+        await flushPromises();
+
+        // Read three times, then the warning
+        expect(relay.checklist.mock.calls.length - calls).toBe(3);
+        expect(w.find('[role="status"]').text()).toContain('does not list it');
+        expect(cards(w)).toHaveLength(5);
     });
 
     it('filters the tasks', async () => {

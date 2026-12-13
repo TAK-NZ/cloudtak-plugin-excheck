@@ -50,8 +50,15 @@
                         v-model='values[i]'
                         class='form-control'
                         :type='column.type === "Integer" ? "number" : "text"'
+                        :placeholder='example(i) ? `For example ${example(i)}` : ""'
                         @keyup.enter='add'
                     >
+                    <div
+                        v-if='hint(column.type)'
+                        class='small text-secondary mt-1'
+                    >
+                        {{ hint(column.type) }}
+                    </div>
                 </div>
             </div>
             <div class='d-flex mt-3'>
@@ -82,10 +89,27 @@ import type { Checklist, ChecklistColumn } from './types.ts';
 const props = defineProps<{ relay: ExCheckRelay; checklist: Checklist; columns: ChecklistColumn[] }>();
 const emit = defineEmits<{
     (e: 'close'): void;
-    (e: 'added'): void;
+    (e: 'added', uid: string): void;
 }>();
 
 const values = ref<string[]>(props.columns.map(() => ''));
+
+/** A value of the column in a task that is already there, so a new one is written the same way */
+function example(column: number): string {
+    for (const task of props.checklist.tasks) {
+        if (task.lineBreak) continue;
+        const value = (task.values[column] ?? '').trim();
+        if (value) return value;
+    }
+    return '';
+}
+
+function hint(type: ChecklistColumn['type']): string {
+    if (type === 'RelativeTime') return 'A time after the start of the checklist, written like the other tasks.';
+    if (type === 'ActualTime') return 'A date and time, written like the other tasks.';
+    if (type === 'Integer') return 'A whole number.';
+    return '';
+}
 const busy = ref(false);
 const error = ref<Error | undefined>();
 
@@ -94,8 +118,9 @@ async function add(): Promise<void> {
     busy.value = true;
     error.value = undefined;
     try {
-        await props.relay.putTask(props.checklist.details.uid, newTask(props.checklist, values.value));
-        emit('added');
+        const task = newTask(props.checklist, values.value);
+        await props.relay.putTask(props.checklist.details.uid, task);
+        emit('added', task.uid);
     } catch (err) {
         error.value = err instanceof Error ? err : new Error(String(err));
     } finally {
