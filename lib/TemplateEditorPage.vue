@@ -356,17 +356,16 @@
     </MenuTemplate>
 </template>
 <script setup lang='ts'>
-import { computed, onMounted, ref } from 'vue';
+import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { TablerAlert, TablerIconButton, TablerLoading } from '@tak-ps/vue-tabler';
 import { IconArrowDown, IconArrowUp, IconPlus, IconTrash } from '@tabler/icons-vue';
 import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
 import { LIST_ROUTE } from './constants.ts';
 import {
-    COLUMN_TYPES, MAX_COLUMNS, addColumn, addRow, blankDraft, draftFromTemplate, moveColumn, moveRow, problems,
-    removeColumn, removeRow, templateFromDraft,
+    COLUMN_TYPES, MAX_COLUMNS, addColumn, addRow, moveColumn, moveRow, removeColumn, removeRow,
 } from './editor.ts';
-import type { Draft, DraftColumn } from './editor.ts';
+import { useTemplateEditor } from './useTemplateEditor.ts';
 import ChannelSelect from './ChannelSelect.vue';
 import type ExCheckRelay from './relay.ts';
 import type { PluginAPI } from '@tak-ps/cloudtak';
@@ -378,92 +377,11 @@ const router = useRouter();
 
 /** The template being edited. Empty for a new one */
 const source = computed(() => typeof route.params.uid === 'string' ? route.params.uid : '');
-const editing = computed(() => source.value !== '');
-
-const draft = ref<Draft | undefined>();
-const loading = ref(true);
-const busy = ref(false);
-const error = ref<Error | undefined>();
-const tried = ref(false);
-const replaceOriginal = ref(true);
-/** The UID of the saved template, once it is saved */
-const savedUid = ref('');
-
-/** The channels the user is subscribed to and can write to, and the ones chosen for the template */
-const channels = ref<string[]>([]);
-const chosen = ref<string[]>([]);
-/** The channels the template being edited was stored in, undefined when that is not known */
-const known = ref<string[] | undefined>();
-/** Channels of the original that the user cannot choose from, so the new template cannot be in them */
-const left = computed(() => (known.value ?? []).filter(channel => !channels.value.includes(channel)));
-const shownProblems = computed(() => tried.value && draft.value ? problems(draft.value, chosen.value) : []);
-
-/** The choices of a list column, with a value a task already has that is not among them */
-function choices(column: DraftColumn, current: string | undefined): string[] {
-    const items = column.items.map(i => i.trim()).filter(Boolean);
-    return current && !items.includes(current) ? [...items, current] : items;
-}
-
-function asError(err: unknown): Error {
-    return err instanceof Error ? err : new Error(String(err));
-}
+const {
+    editing, draft, loading, busy, error, replaceOriginal, savedUid, channels, chosen, known, left, shownProblems, choices, save,
+} = useTemplateEditor(props.api, props.relay, () => source.value, leave);
 
 function leave(): void {
     void router.push({ name: LIST_ROUTE, query: { tab: 'templates' } });
 }
-
-async function save(): Promise<void> {
-    if (!draft.value || busy.value || savedUid.value) return;
-    tried.value = true;
-    if (problems(draft.value, chosen.value).length) return;
-
-    busy.value = true;
-    error.value = undefined;
-    try {
-        savedUid.value = await props.relay.createTemplate(templateFromDraft(draft.value), chosen.value);
-    } catch (err) {
-        error.value = asError(err);
-        busy.value = false;
-        return;
-    }
-
-    if (editing.value && replaceOriginal.value) {
-        try {
-            await props.relay.deleteTemplate(source.value);
-        } catch (err) {
-            // The new template is saved: say so, and do not save it a second time
-            error.value = new Error(`The new template was saved, but the original could not be deleted: ${asError(err).message}`);
-            busy.value = false;
-            return;
-        }
-    }
-
-    busy.value = false;
-    leave();
-}
-
-onMounted(async () => {
-    const listing = props.api.packages.channels().then((list) => {
-        channels.value = list;
-    }).catch(() => {
-        // The editor then says the user has no channel to write to
-    });
-    if (!editing.value) {
-        draft.value = blankDraft();
-        loading.value = false;
-        return;
-    }
-
-    try {
-        draft.value = draftFromTemplate(await props.relay.template(source.value));
-        // The channels of the original to begin with, those of them the user can choose from. A failure to ask leaves them to the user
-        known.value = await props.relay.templateChannels(source.value).catch(() => undefined);
-        await listing;
-        if (known.value) chosen.value = known.value.filter(channel => channels.value.includes(channel));
-    } catch (err) {
-        error.value = asError(err);
-    } finally {
-        loading.value = false;
-    }
-});
 </script>

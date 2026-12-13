@@ -241,3 +241,77 @@ export function exampleOf(draft: Draft, column: number): string {
     }
     return '';
 }
+/** A copy of the row at `index`, right below it */
+export function duplicateRow(draft: Draft, index: number): Draft {
+    const source = draft.rows[index];
+    if (!source || draft.rows.length >= MAX_TASKS) return draft;
+    const rows = [...draft.rows];
+    rows.splice(index + 1, 0, { ...source, key: key(), values: [...source.values] });
+    return { ...draft, rows };
+}
+/**
+ * The cells of text that a spreadsheet puts on the clipboard: rows end with a line break, cells with a tab, and a cell that holds a
+ * line break, a tab or a quote is in quotes with a quote written twice. A line break at the very end does not make another row
+ */
+export function parseGrid(text: string): string[][] {
+    const rows: string[][] = [];
+    let cell = '';
+    let current: string[] = [];
+    let quoted = false;
+    const input = text.replace(/\r\n?/g, '\n');
+    for (let i = 0; i < input.length; i++) {
+        const c = input[i];
+        if (quoted) {
+            if (c === '"' && input[i + 1] === '"') {
+                cell += '"';
+                i++;
+            } else if (c === '"') {
+                quoted = false;
+            } else {
+                cell += c;
+            }
+        } else if (c === '"' && cell === '') {
+            quoted = true;
+        } else if (c === '\t') {
+            current.push(cell);
+            cell = '';
+        } else if (c === '\n') {
+            current.push(cell);
+            rows.push(current);
+            current = [];
+            cell = '';
+        } else {
+            cell += c;
+        }
+    }
+    if (cell !== '' || current.length) {
+        current.push(cell);
+        rows.push(current);
+    }
+    return rows;
+}
+/**
+ * Put cells copied from a spreadsheet into the tasks, the first cell where the user pasted. A row that is past the last one is added
+ * as a task, a cell past the last column is dropped, and a phase takes only its text (its first cell, when the paste starts there)
+ */
+export function pasteBlock(draft: Draft, startRow: number, startColumn: number, grid: string[][]): Draft {
+    if (!grid.length || startRow < 0 || startColumn < 0 || startColumn >= draft.columns.length) return draft;
+    let next = draft;
+    grid.forEach((cells, r) => {
+        const at = startRow + r;
+        while (at >= next.rows.length && next.rows.length < MAX_TASKS) next = addRow(next, false);
+        if (at >= next.rows.length) return;
+        const rows = [...next.rows];
+        const target = rows[at];
+        const values = [...target.values];
+        cells.forEach((cell, c) => {
+            const column = startColumn + c;
+            if (column >= next.columns.length) return;
+            if (target.heading && column > 0) return;
+            values[column] = cell.slice(0, MAX_VALUE);
+        });
+        rows[at] = { ...target, values };
+        next = { ...next, rows };
+    });
+    return next;
+}

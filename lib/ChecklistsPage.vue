@@ -213,6 +213,14 @@
         @close='starting = undefined'
         @started='started'
     />
+    <TemplateEditorDialog
+        v-if='editing !== undefined'
+        :api='api'
+        :relay='relay'
+        :uid='editing'
+        @close='editing = undefined'
+        @saved='templateSaved'
+    />
     <UploadDialog
         v-if='uploading'
         :relay='relay'
@@ -233,8 +241,10 @@ import EventBadge from './EventBadge.vue';
 import MissionBadge from './MissionBadge.vue';
 import ProgressBar from './ProgressBar.vue';
 import StartDialog from './StartDialog.vue';
+import TemplateEditorDialog from './TemplateEditorDialog.vue';
 import UploadDialog from './UploadDialog.vue';
 import { EDIT_TEMPLATE_ROUTE, NEW_TEMPLATE_ROUTE, PUSH_DELAY_MS, TOOL, VIEW_ROUTE } from './constants.ts';
+import { isDesktop } from './desktop.ts';
 import { when } from './model.ts';
 import type ExCheckRelay from './relay.ts';
 import { eventsOf } from './eventLinks.ts';
@@ -385,12 +395,24 @@ function missionsOf(c: ChecklistDetails): string[] {
     return progress.value[c.uid]?.missions ?? c.missions;
 }
 
+/** The template being edited in the large dialog of a desktop, by UID, and empty for a new one. Undefined when the dialog is closed */
+const editing = ref<string | undefined>();
+
+/** A desktop edits a template in a large dialog with a grid for the tasks, and a phone in the page of the editor */
 function newTemplate(): void {
-    void router.push({ name: NEW_TEMPLATE_ROUTE });
+    if (isDesktop()) editing.value = '';
+    else void router.push({ name: NEW_TEMPLATE_ROUTE });
 }
 
 function editTemplate(uid: string): void {
-    void router.push({ name: EDIT_TEMPLATE_ROUTE, params: { uid } });
+    if (isDesktop()) editing.value = uid;
+    else void router.push({ name: EDIT_TEMPLATE_ROUTE, params: { uid } });
+}
+
+async function templateSaved(): Promise<void> {
+    editing.value = undefined;
+    tab.value = 'templates';
+    await refresh();
 }
 
 function startFor(uid: string): void {

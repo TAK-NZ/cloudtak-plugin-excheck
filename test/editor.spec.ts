@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
-    MAX_COLUMNS, UPLOAD_SAFE, addColumn, addRow, blankDraft, draftFromTemplate, exampleOf, moveColumn, moveItem, moveRow, problems,
-    removeColumn, removeRow, templateFromDraft,
+    MAX_COLUMNS,
+    UPLOAD_SAFE,
+    addColumn,
+    addRow,
+    blankDraft,
+    draftFromTemplate,
+    exampleOf,
+    moveColumn,
+    moveItem,
+    moveRow,
+    problems,
+    removeColumn,
+    removeRow,
+    templateFromDraft,
+    duplicateRow,
+    parseGrid,
+    pasteBlock,
+    MAX_TASKS,
 } from '../lib/editor.ts';
 import type { Draft } from '../lib/editor.ts';
 import { checklist } from './fixtures.ts';
@@ -225,5 +241,60 @@ describe('a template in chosen channels', () => {
         for (const text of ["it's", 'a;b', '50%', 'what?', '<b>', 'say "hi"']) {
             expect(UPLOAD_SAFE.test(text)).toBe(false);
         }
+    });
+});
+describe('duplicating a row', () => {
+    it('puts a copy right below with its own key, and leaves the original alone', () => {
+        const draft = blankDraft();
+        draft.rows[1].values[0] = 'Close the bridge';
+        const next = duplicateRow(draft, 1);
+        expect(next.rows).toHaveLength(draft.rows.length + 1);
+        expect(next.rows[2].values).toEqual(next.rows[1].values);
+        expect(next.rows[2].values).not.toBe(next.rows[1].values);
+        expect(next.rows[2].key).not.toBe(next.rows[1].key);
+        next.rows[2].values[0] = 'changed';
+        expect(next.rows[1].values[0]).toBe('Close the bridge');
+        expect(duplicateRow(draft, 99)).toBe(draft);
+    });
+});
+describe('cells copied from a spreadsheet', () => {
+    it('reads tabs and line breaks, Windows line endings and a closing line break', () => {
+        expect(parseGrid('a\tb\r\nc\td\r\n')).toEqual([['a', 'b'], ['c', 'd']]);
+        expect(parseGrid('one')).toEqual([['one']]);
+        expect(parseGrid('a\t\tc\n')).toEqual([['a', '', 'c']]);
+        expect(parseGrid('')).toEqual([]);
+    });
+    it('reads a quoted cell with a line break, a tab and a doubled quote in it', () => {
+        expect(parseGrid('"two\nlines"\t"a ""quote"""\tplain\nnext\t\t')).toEqual([['two\nlines', 'a "quote"', 'plain'], ['next', '', '']]);
+    });
+    it('puts the cells into the tasks from where the user pasted, adding the tasks that are missing', () => {
+        const draft = blankDraft();
+        const next = pasteBlock(draft, 1, 0, [['Close the bridge', 'Police', '00:15'], ['Set up signs', 'NZTA', '00:30'], ['Brief the teams', '', '']]);
+        expect(next.rows).toHaveLength(4);
+        expect(next.rows[1].values).toEqual(['Close the bridge', 'Police', '00:15']);
+        expect(next.rows[3].values).toEqual(['Brief the teams', '', '']);
+        expect(next.rows[3].heading).toBe(false);
+        // The draft that was given is not changed
+        expect(draft.rows).toHaveLength(2);
+    });
+    it('starts at the column the user pasted in, drops cells past the last column, and only fills the text of a phase', () => {
+        const draft = blankDraft();
+        const next = pasteBlock(draft, 0, 1, [['Police', '00:15', 'dropped'], ['NZTA']]);
+        // Row 0 is a phase: only its first column takes a value, and the paste did not start there
+        expect(next.rows[0].values).toEqual(['Phase 1', '', '']);
+        expect(next.rows[1].values).toEqual(['', 'NZTA', '']);
+        const phase = pasteBlock(draft, 0, 0, [['Phase A', 'ignored']]);
+        expect(phase.rows[0].values).toEqual(['Phase A', '', '']);
+        expect(phase.rows[0].heading).toBe(true);
+    });
+    it('does nothing for an empty paste or a column that is not there', () => {
+        const draft = blankDraft();
+        expect(pasteBlock(draft, 0, 0, [])).toBe(draft);
+        expect(pasteBlock(draft, 0, 9, [['x']])).toBe(draft);
+    });
+    it('does not go past the largest number of tasks', () => {
+        const draft = blankDraft();
+        const grid = Array.from({ length: MAX_TASKS + 50 }, (_, i) => [`task ${i}`]);
+        expect(pasteBlock(draft, 1, 0, grid).rows).toHaveLength(MAX_TASKS);
     });
 });

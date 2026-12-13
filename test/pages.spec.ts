@@ -469,6 +469,81 @@ describe('the Event of a checklist', () => {
         expect(document.body.textContent).toContain('Tick the Events that');
     });
 });
+describe('where a template is edited', () => {
+    const asDesktop = (matches: boolean) => {
+        Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: vi.fn(() => ({ matches })) });
+    };
+    // The click guard of the icon buttons of the host waits on a real timer
+    beforeEach(() => { vi.useRealTimers(); });
+    afterEach(() => {
+        // jsdom has none, which is what a test of a page without a desktop is
+        Reflect.deleteProperty(window, 'matchMedia');
+        document.body.innerHTML = '';
+    });
+    const iconButton = (title: string) => document.body.querySelector<HTMLElement>(`[title="${title}"]`);
+    it('opens the large editor of a desktop for a new template and for an existing one, and does not leave the list', async () => {
+        asDesktop(true);
+        const relay = Object.assign(stubRelay(), {
+            template: vi.fn(async () => { const t = checklist(); t.details.name = 'Cordon'; return t; }),
+            templateChannels: vi.fn(async () => ['Police']),
+        });
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay }, attachTo: document.body });
+        await flushPromises();
+        iconButton('New Template')?.click();
+        await flushPromises();
+        expect(document.body.textContent).toContain('New template');
+        expect(document.body.querySelector('.modal-xl')).not.toBeNull();
+        expect(nav.push).not.toHaveBeenCalled();
+        [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Cancel')?.click();
+        await flushPromises();
+        expect(document.body.querySelector('.modal-xl')).toBeNull();
+        await wrapper.findAll('label').find(l => l.text().startsWith('Templates'))?.trigger('click');
+        iconButton('Edit Template')?.click();
+        await flushPromises();
+        expect(document.body.textContent).toContain('Edit template');
+        expect(relay.template).toHaveBeenCalledWith('tpl');
+        expect(nav.push).not.toHaveBeenCalled();
+    });
+    it('goes to the page of the editor on a phone, as before', async () => {
+        asDesktop(false);
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay: stubRelay() }, attachTo: document.body });
+        await flushPromises();
+        iconButton('New Template')?.click();
+        await flushPromises();
+        expect(nav.push).toHaveBeenCalledWith({ name: 'home-menu-plugin-excheck-template-new' });
+        expect(document.body.querySelector('.modal-xl')).toBeNull();
+        await wrapper.findAll('label').find(l => l.text().startsWith('Templates'))?.trigger('click');
+        iconButton('Edit Template')?.click();
+        expect(nav.push).toHaveBeenCalledWith({ name: 'home-menu-plugin-excheck-template', params: { uid: 'tpl' } });
+    });
+    it('reads the list again after the template is saved in the editor, which then closes', async () => {
+        asDesktop(true);
+        const relay = Object.assign(stubRelay(), { createTemplate: vi.fn(async () => 'new-uid'), deleteTemplate: vi.fn(async () => undefined) });
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay }, attachTo: document.body });
+        await flushPromises();
+        const before = relay.templates.mock.calls.length;
+        iconButton('New Template')?.click();
+        await flushPromises();
+        const name = document.body.querySelector<HTMLInputElement>('.modal-xl input[type="text"]');
+        if (!name) throw new Error('No name field');
+        name.value = 'New one';
+        name.dispatchEvent(new Event('input'));
+        document.body.querySelectorAll<HTMLInputElement>('.channel-list input')[0].click();
+        await flushPromises();
+        await [...document.body.querySelectorAll('label')].find(l => l.textContent?.trim() === 'Tasks (1)')?.click();
+        await flushPromises();
+        const first = document.body.querySelector<HTMLInputElement>('.tasks-grid [data-cell="1-0"]');
+        if (!first) throw new Error('No task cell');
+        first.value = 'A task';
+        first.dispatchEvent(new Event('input'));
+        await flushPromises();
+        [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Save template')?.click();
+        await flushPromises();
+        expect(relay.createTemplate).toHaveBeenCalledTimes(1);
+        expect(relay.templates.mock.calls.length).toBeGreaterThan(before);
+        expect(document.body.querySelector('.modal-xl')).toBeNull();
+    });
+});
 describe('the order and the scope of the list of checklists', () => {
     const U1 = '8d2f4c1e-7b0a-4f0e-9a52-0b1c4f6a1111';
     const U2 = '9e3a5d2f-8c1b-4a1f-8b63-1c2d5a7b2222';
