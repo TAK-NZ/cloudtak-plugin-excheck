@@ -1,4 +1,5 @@
 import { RELAY_PATH, REQUEST_TIMEOUT_MS } from './constants.ts';
+import { MAX_LINKS, linkedChecklists, withChecklist, withoutChecklist } from './eventLinks.ts';
 import type { Checklist, ChecklistDetails, ChecklistProgress, ChecklistTask, EventChoice, Host, TemplateListItem } from './types.ts';
 
 /** A failed request to the relay. `status` is the HTTP status, 0 when the server could not be reached */
@@ -85,8 +86,36 @@ export default class ExCheckRelay {
         return body.metadata && typeof body.metadata === 'object' ? body.metadata : {};
     }
 
-    /** The Events that are going on, newest first, with their metadata: the links to checklists are in it */
-    async events(): Promise<EventChoice[]> {
+    private eventsKept?: { at: number; value: EventChoice[] };
+    private eventsAsking?: Promise<EventChoice[]>;
+    /**
+     * The Events that are going on, newest first, with their metadata: the links to checklists are in it. The list is kept for a few
+     * seconds, so that a page that shows the Event of every checklist asks once, and it is read again after a link is changed here
+     */
+    events(force = false): Promise<EventChoice[]> {
+        if (!force && this.eventsKept && Date.now() - this.eventsKept.at < 15000) return Promise.resolve(this.eventsKept.value);
+        if (!force && this.eventsAsking) return this.eventsAsking;
+        const asking = this.readEvents().then((value) => {
+            this.eventsKept = { at: Date.now(), value };
+            return value;
+        }).finally(() => {
+            if (this.eventsAsking === asking) this.eventsAsking = undefined;
+        });
+        this.eventsAsking = asking;
+        return asking;
+    }
+    /**
+     * Link a checklist to an Event, or take the link off. The metadata of the Event is read again first, so that what someone else
+     * changed in it is kept. Nothing is written when it is already as asked
+     */
+    async linkEvent(event: string, checklist: string, on: boolean, name = 'The Event'): Promise<void> {
+        const current = await this.eventMetadata(event);
+        const has = linkedChecklists(current).includes(checklist);
+        if (on === has) return;
+        if (on && linkedChecklists(current).length >= MAX_LINKS) throw new Error(`${name} has as many checklists as it can have`);
+        await this.setEventMetadata(event, on ? withChecklist(current, checklist) : withoutChecklist(current, checklist));
+    }
+    private async readEvents(): Promise<EventChoice[]> {
         // The server allows at most 100 to a page. Ended Events are in the list too, so a few pages are read, newest first
         const pages = 5;
         const size = 100;
@@ -109,6 +138,7 @@ export default class ExCheckRelay {
     }
     async setEventMetadata(event: string, metadata: Record<string, unknown>): Promise<void> {
         await this.send(`/api/core/event/${encodeURIComponent(event)}`, { method: 'PATCH', body: { metadata } });
+        this.eventsKept = undefined;
     }
 
     // Checklists

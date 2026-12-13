@@ -150,6 +150,21 @@
                                 :guid='guidOf(mission)'
                                 :relay='relay'
                             />
+                            <EventBadge
+                                v-for='event in linkedEvents'
+                                :id='event.id'
+                                :key='event.id'
+                                :name='event.name'
+                            />
+                            <button
+                                v-if='eventsLoaded && !linkedEvents.length'
+                                type='button'
+                                class='badge border-0 bg-secondary-lt cursor-pointer'
+                                title='No Event of the Event Board has this checklist. Link it to one'
+                                @click='linkingEvent = true'
+                            >
+                                Not on an Event
+                            </button>
                             <span class='small text-secondary'>
                                 Started {{ when(checklist.details.startTime) }} by {{ checklist.details.creatorCallsign }}
                             </span>
@@ -225,6 +240,7 @@
         :checklist='checklist.details.uid'
         :name='checklist.details.name'
         @close='linkingEvent = false'
+        @changed='loadEvents(true)'
     />
     <ChannelsDialog
         v-if='editingChannels && checklist'
@@ -262,6 +278,7 @@ import {
     IconAccessPoint, IconCloudPin, IconDotsVertical, IconDownload, IconFile, IconLayoutKanban, IconTemplate, IconTrash, IconUsersGroup,
 } from '@tabler/icons-vue';
 import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
+import EventBadge from './EventBadge.vue';
 import MissionBadge from './MissionBadge.vue';
 import ProgressBar from './ProgressBar.vue';
 import TaskCard from './TaskCard.vue';
@@ -277,6 +294,8 @@ import {
     completeTask, dueContext, filterCounts, progressOf, reopenTask, sections, taskSignature, withNotes, withValues, when,
 } from './model.ts';
 import type { Filter } from './model.ts';
+import { eventsOf } from './eventLinks.ts';
+import type { EventChoice } from './types.ts';
 import { RelayError } from './relay.ts';
 import type ExCheckRelay from './relay.ts';
 import type { Checklist, ChecklistTask, DataSyncChoice } from './types.ts';
@@ -303,6 +322,19 @@ const callsign = ref('CloudTAK User');
 
 const linking = ref(false);
 const linkingEvent = ref(false);
+/** The Events that are going on and have this checklist, once they are read */
+const events = ref<EventChoice[]>([]);
+const eventsLoaded = ref(false);
+const linkedEvents = computed(() => eventsOf(events.value, uid.value));
+async function loadEvents(force: boolean): Promise<void> {
+    try {
+        events.value = await props.relay.events(force);
+        eventsLoaded.value = true;
+    } catch {
+        // No Event is shown
+        eventsLoaded.value = false;
+    }
+}
 const editingChannels = ref(false);
 /** The channels the user is subscribed to and can write to */
 const channels = ref<string[]>([]);
@@ -480,6 +512,7 @@ function visible(): void {
 }
 
 onMounted(async () => {
+    void loadEvents(false);
     const sub = props.api.missions.subscribed().subscribe((list) => {
         missions.value = list;
     });

@@ -1,6 +1,12 @@
 <template>
-    <div class='d-flex flex-column gap-3 pt-2 pb-3 px-2'>
-        <div class='d-flex flex-wrap align-items-center gap-2'>
+    <div
+        class='d-flex flex-column gap-3'
+        :class='embedded ? "pb-2" : "pt-2 pb-3 px-2"'
+    >
+        <div
+            v-if='!embedded'
+            class='d-flex flex-wrap align-items-center gap-2'
+        >
             <div class='fw-semibold flex-grow-1'>
                 Checklists of this Event
             </div>
@@ -97,7 +103,10 @@
                 </div>
             </div>
         </template>
-        <div class='small text-secondary'>
+        <div
+            v-if='!embedded'
+            class='small text-secondary'
+        >
             The link is kept in the metadata of the Event, under the key excheck. A checklist can be linked to several Events.
         </div>
     </div>
@@ -142,6 +151,10 @@ const props = defineProps<{
     relay: ExCheckRelay;
     /** The Event this tab is on */
     event: { id: string; name: string; active: boolean; metadata: Record<string, unknown>; editable: boolean };
+    /** Drawn inside the Details tab, which has its own heading and buttons: only the checklists are shown */
+    embedded?: boolean;
+    /** Makes the page read the Event again, which is what its count and the card of the board show. Called after a link is changed */
+    refresh?: () => void;
 }>();
 
 const router = useRouter();
@@ -170,6 +183,16 @@ const changedUids = new Set<string>();
 const rows = computed(() => uids.value.map(uid => ({ uid, details: all.value.find(c => c.uid === uid) })));
 const candidates = computed(() => all.value.filter(c => !uids.value.includes(c.uid)));
 const atLimit = computed(() => uids.value.length >= MAX_LINKS);
+/** Whether the user may start or link a checklist now, and the same actions for a heading that has its own buttons */
+const canStart = computed(() => props.event.editable && !loading.value && templates.value.length > 0 && !atLimit.value);
+const canLink = computed(() => props.event.editable && !loading.value && candidates.value.length > 0 && !atLimit.value);
+function openStart(): void {
+    if (canStart.value) starting.value = true;
+}
+function openLink(): void {
+    if (canLink.value) linking.value = true;
+}
+defineExpose({ canStart, canLink, openStart, openLink });
 
 function asError(err: unknown): Error {
     return err instanceof Error ? err : new Error(String(err));
@@ -191,7 +214,7 @@ async function loadProgress(list: string[], gen: number): Promise<void> {
 }
 
 /** The links of the Event are read from the server, the page may have been opened with metadata that has changed since */
-async function refresh(): Promise<void> {
+async function reload(): Promise<void> {
     const gen = ++generation;
     loading.value = true;
     error.value = undefined;
@@ -218,6 +241,7 @@ async function writeLinks(change: (metadata: Record<string, unknown>) => Record<
     const next = change(current);
     if (next !== current) await props.relay.setEventMetadata(props.event.id, next);
     uids.value = linkedChecklists(next);
+    props.refresh?.();
 }
 
 async function unlink(uid: string): Promise<void> {
@@ -240,7 +264,7 @@ async function pick(uid: string): Promise<void> {
     try {
         await writeLinks(metadata => withChecklist(metadata, uid));
         linking.value = false;
-        await refresh();
+        await reload();
     } catch (err) {
         pickError.value = asError(err);
     } finally {
@@ -298,7 +322,7 @@ onMounted(async () => {
         if (typeof value === 'string' && value) callsign.value = value;
     });
 
-    await refresh();
+    await reload();
 });
 
 onBeforeUnmount(() => {

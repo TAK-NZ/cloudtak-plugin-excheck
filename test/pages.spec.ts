@@ -74,7 +74,7 @@ function stubApi(callsign = 'SAM'): PluginAPI {
 }
 
 type Relay = {
-    [K in 'checklist' | 'task' | 'putTask' | 'active' | 'templates' | 'progress' | 'deleteTemplate' | 'dataSync' | 'channels' | 'setChannels']: ReturnType<typeof vi.fn>;
+    [K in 'checklist' | 'task' | 'putTask' | 'active' | 'templates' | 'progress' | 'deleteTemplate' | 'dataSync' | 'channels' | 'setChannels' | 'events']: ReturnType<typeof vi.fn>;
 };
 
 function stubRelay(list: Checklist = checklist()): Relay & ExCheckRelay {
@@ -89,6 +89,8 @@ function stubRelay(list: Checklist = checklist()): Relay & ExCheckRelay {
         channels: vi.fn(async () => ['Police']),
         setChannels: vi.fn(async (_checklist: string, channels: string[]) => channels),
         deleteTemplate: vi.fn(async () => undefined),
+        // The Events that are going on: none unless a test says so
+        events: vi.fn(async () => []),
     };
     return relay as Relay & ExCheckRelay;
 }
@@ -411,6 +413,60 @@ describe('the checklists page and the Data Syncs of a checklist', () => {
         wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay } });
         await flushPromises();
         expect(wrapper.find('[data-test="item"]').text()).toContain('Op Kauri');
+    });
+});
+describe('the Event of a checklist', () => {
+    // A link only counts for a UID that looks like one
+    const UID = '8d2f4c1e-7b0a-4f0e-9a52-0b1c4f6a1111';
+    const FLOOD = { id: 'e1', name: 'Flood Waimakariri', active: true, metadata: { excheck: { checklists: [UID] } } };
+    function withUid() {
+        const list = checklist();
+        list.details.uid = UID;
+        nav.route.params = { uid: UID };
+        return list;
+    }
+    it('is shown on the checklist in the list, and a checklist that is on no Event says so', async () => {
+        const list = withUid();
+        const relay = stubRelay(list);
+        const other = { ...list.details, uid: '9e3a5d2f-8c1b-4a1f-8b63-1c2d5a7b2222', name: 'Heli brief', missions: [] };
+        relay.active.mockResolvedValue([list.details, other]);
+        relay.events.mockResolvedValue([FLOOD]);
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay } });
+        await flushPromises();
+        const items = wrapper.findAll('[data-test="item"]');
+        expect(items[0].text()).toContain('Flood Waimakariri');
+        expect(items[0].text()).not.toContain('Not on an Event');
+        expect(items[1].text()).toContain('Not on an Event');
+        // The badge opens the Event, not the checklist
+        const badge = items[0].findAll('button').find(b => b.text().includes('Flood Waimakariri'));
+        await badge?.trigger('click');
+        expect(nav.push).toHaveBeenCalledWith('/event/e1');
+        expect(nav.push).not.toHaveBeenCalledWith({ name: 'home-menu-plugin-excheck-view', params: { uid: UID } });
+    });
+    it('is not claimed for a checklist when the Events cannot be read, and the list is as it was', async () => {
+        const relay = stubRelay();
+        relay.events.mockRejectedValue(new Error('Validation Error GET /core/event'));
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay } });
+        await flushPromises();
+        expect(wrapper.text()).toContain('Waimakariri cordon');
+        expect(wrapper.text()).toContain('2/5');
+        expect(wrapper.text()).not.toContain('Not on an Event');
+        expect(wrapper.text()).not.toContain('Validation Error');
+    });
+    it('is shown on the page of the checklist, and a checklist on no Event offers to link one', async () => {
+        const relay = stubRelay(withUid());
+        relay.events.mockResolvedValue([FLOOD]);
+        const w = await mountChecklist(relay);
+        expect(w.text()).toContain('Flood Waimakariri');
+        expect(w.text()).not.toContain('Not on an Event');
+        wrapper?.unmount();
+        const bare = stubRelay(withUid());
+        bare.events.mockResolvedValue([{ ...FLOOD, metadata: {} }]);
+        const b = await mountChecklist(bare);
+        expect(b.text()).toContain('Not on an Event');
+        await b.findAll('button').find(x => x.text() === 'Not on an Event')?.trigger('click');
+        await flushPromises();
+        expect(document.body.textContent).toContain('Tick the Events that');
     });
 });
 describe('the checklists page', () => {

@@ -101,6 +101,17 @@
                                         :guid='guidOf(mission)'
                                         :relay='relay'
                                     />
+                                    <EventBadge
+                                        v-for='event in eventsFor(c.uid)'
+                                        :id='event.id'
+                                        :key='event.id'
+                                        :name='event.name'
+                                    />
+                                    <span
+                                        v-if='eventsLoaded && !eventsFor(c.uid).length'
+                                        class='badge bg-secondary-lt'
+                                        title='No Event of the Event Board has this checklist. Link it from its menu (Event Board)'
+                                    >Not on an Event</span>
                                 </div>
                                 <div class='text-secondary small d-flex flex-wrap align-items-center gap-2'>
                                     <span v-text='c.templateName' />
@@ -192,6 +203,7 @@
         :missions='missions'
         :channels='channels'
         :callsign='callsign'
+        :events='eventsLoaded ? events : undefined'
         @close='starting = undefined'
         @started='started'
     />
@@ -211,6 +223,7 @@ import { TablerAlert, TablerDelete, TablerIconButton, TablerLoading, TablerNone,
 import { IconFilePlus, IconPencil, IconPlayerPlay, IconUpload } from '@tabler/icons-vue';
 import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../../src/components/CloudTAK/util/StandardItem.vue';
+import EventBadge from './EventBadge.vue';
 import MissionBadge from './MissionBadge.vue';
 import ProgressBar from './ProgressBar.vue';
 import StartDialog from './StartDialog.vue';
@@ -218,7 +231,8 @@ import UploadDialog from './UploadDialog.vue';
 import { EDIT_TEMPLATE_ROUTE, NEW_TEMPLATE_ROUTE, PUSH_DELAY_MS, TOOL, VIEW_ROUTE } from './constants.ts';
 import { when } from './model.ts';
 import type ExCheckRelay from './relay.ts';
-import type { ChecklistDetails, ChecklistProgress, DataSyncChoice, TemplateListItem } from './types.ts';
+import { eventsOf } from './eventLinks.ts';
+import type { ChecklistDetails, ChecklistProgress, DataSyncChoice, EventChoice, TemplateListItem } from './types.ts';
 
 const props = defineProps<{ api: PluginAPI; relay: ExCheckRelay }>();
 
@@ -238,6 +252,10 @@ const callsign = ref('CloudTAK User');
 const channels = ref<string[]>([]);
 /** The UID of the template to start with, an empty string to choose, undefined when the dialog is closed */
 const starting = ref<string | undefined>();
+/** The Events that are going on, for the Event of each checklist and the choice when starting one. Not known until they are read */
+const events = ref<EventChoice[]>([]);
+const eventsLoaded = ref(false);
+const eventsFor = (uid: string): EventChoice[] => eventsOf(events.value, uid);
 const uploading = ref(false);
 
 const PROGRESS_CONCURRENCY = 4;
@@ -273,6 +291,17 @@ async function loadProgress(list: ChecklistDetails[], gen: number): Promise<void
     await Promise.all(Array.from({ length: Math.min(PROGRESS_CONCURRENCY, queue.length) }, worker));
 }
 
+/** The Events of the page. When they cannot be read, none is shown or offered and the list of checklists is as it was */
+async function loadEvents(gen: number): Promise<void> {
+    try {
+        const list = await props.relay.events();
+        if (gen !== generation) return;
+        events.value = list;
+        eventsLoaded.value = true;
+    } catch {
+        eventsLoaded.value = false;
+    }
+}
 async function refresh(): Promise<void> {
     const gen = ++generation;
     loading.value = true;
@@ -283,6 +312,8 @@ async function refresh(): Promise<void> {
         active.value = list;
         templates.value = tpl;
         loading.value = false;
+        // Not waited for: a list of checklists is useful without the Events, which are read after it
+        void loadEvents(gen);
         await loadProgress(list, gen);
     } catch (err) {
         if (gen !== generation) return;

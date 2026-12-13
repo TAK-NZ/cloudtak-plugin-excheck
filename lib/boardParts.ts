@@ -2,6 +2,7 @@ import { h } from 'vue';
 import type { PluginAPI } from '@tak-ps/cloudtak';
 import { IconChecklist } from '@tabler/icons-vue';
 import EventCardRow from './EventCardRow.vue';
+import EventSection from './EventSection.vue';
 import EventTab from './EventTab.vue';
 import GateDialog from './GateDialog.vue';
 import GateSetting from './GateSetting.vue';
@@ -21,8 +22,20 @@ export function addEventParts(api: PluginAPI, relay: ExCheckRelay, progress: Pro
         key: EVENT_TAB_KEY,
         label: 'Checklists',
         icon: IconChecklist,
-        component: wrap<EventProp>('ExCheckEventTab', 'event', event => h(EventTab, { api, relay, event })),
+        count: event => linkedChecklists(event.metadata).length,
+        component: wrap<EventProp>('ExCheckEventTab', 'event', (event, { refresh }) => h(EventTab, { api, relay, event, refresh })),
     });
+    // The same list in the Details tab, which is the first thing seen on an Event, with the buttons to start and link
+    let removeSection = (): void => undefined;
+    try {
+        api.eventSections.add({
+            key: EVENT_TAB_KEY,
+            component: wrap<EventProp>('ExCheckEventSection', 'event', (event, { refresh }) => h(EventSection, { api, relay, event, refresh })),
+        });
+        removeSection = () => api.eventSections.remove(EVENT_TAB_KEY);
+    } catch (err) {
+        console.warn('[excheck] This CloudTAK cannot add a section to the Details of an Event', err);
+    }
     api.eventCardRows.add({
         key: EVENT_TAB_KEY,
         match: event => linkedChecklists(event.metadata).length > 0,
@@ -32,7 +45,7 @@ export function addEventParts(api: PluginAPI, relay: ExCheckRelay, progress: Pro
     const push = api.missions.changes(TOOL).subscribe(change => progress.invalidate(change.name));
     return () => {
         push.unsubscribe();
-        for (const remove of [() => api.eventTabs.remove(EVENT_TAB_KEY), () => api.eventCardRows.remove(EVENT_TAB_KEY)]) {
+        for (const remove of [() => api.eventTabs.remove(EVENT_TAB_KEY), () => api.eventCardRows.remove(EVENT_TAB_KEY), removeSection]) {
             try {
                 remove();
             } catch {

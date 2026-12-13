@@ -49,3 +49,7 @@ export function withoutChecklist(metadata: Record<string, unknown>, uid: string)
     if (!current.includes(uid)) return metadata;
     return withLinks(metadata, current.filter(c => c !== uid));
 }
+/** The Events that link to a checklist */
+export function eventsOf<T extends { metadata: Record<string, unknown> }>(events: T[], checklist: string): T[] {
+    return events.filter(event => linkedChecklists(event.metadata).includes(checklist));
+}

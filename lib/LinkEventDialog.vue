@@ -83,7 +83,7 @@
 <script setup lang='ts'>
 import { computed, onMounted, ref } from 'vue';
 import { TablerAlert, TablerLoading, TablerModal } from '@tak-ps/vue-tabler';
-import { linkedChecklists, withChecklist, withoutChecklist } from './eventLinks.ts';
+import { linkedChecklists } from './eventLinks.ts';
 import type ExCheckRelay from './relay.ts';
 import type { EventChoice } from './types.ts';
 const props = defineProps<{
@@ -93,6 +93,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
     (e: 'close'): void;
+    /** A link was made or taken off */
+    (e: 'changed'): void;
 }>();
 const loading = ref(true);
 const events = ref<EventChoice[]>([]);
@@ -119,7 +121,6 @@ onMounted(async () => {
         loading.value = false;
     }
 });
-/** The metadata is read again first, so that what someone else changed in it is kept */
 async function toggle(event: EventChoice, change: Event): Promise<void> {
     const box = change.target as HTMLInputElement;
     if (busy.value) {
@@ -128,19 +129,13 @@ async function toggle(event: EventChoice, change: Event): Promise<void> {
     }
     busy.value = event.id;
     error.value = undefined;
+    const on = box.checked;
     try {
-        const current = await props.relay.eventMetadata(event.id);
-        const next = linkedChecklists(current).includes(props.checklist)
-            ? withoutChecklist(current, props.checklist)
-            : withChecklist(current, props.checklist);
-        if (next === current) {
-            // Nothing to change: either linked already, or the Event is at its limit of checklists
-            if (!linkedChecklists(current).includes(props.checklist)) throw new Error(`${event.name} has as many checklists as it can have`);
-        } else {
-            await props.relay.setEventMetadata(event.id, next);
-        }
-        event.metadata = next;
+        await props.relay.linkEvent(event.id, props.checklist, on, event.name);
+        // What the Event has now, so that the box and the next ticks start from it
+        event.metadata = await props.relay.eventMetadata(event.id);
         events.value = [...events.value];
+        emit('changed');
     } catch (err) {
         error.value = asError(err);
         // The box shows what the Event has, not what was asked for

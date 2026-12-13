@@ -76,6 +76,34 @@
                         A Data Sync lists the checklist and tells its subscribers when a task changes.
                     </div>
                 </div>
+                <div
+                    v-if='events'
+                    class='col-12'
+                >
+                    <label
+                        class='form-label'
+                        for='excheck-start-event'
+                    >Event</label>
+                    <select
+                        id='excheck-start-event'
+                        v-model='eventId'
+                        class='form-select'
+                    >
+                        <option value=''>
+                            None
+                        </option>
+                        <option
+                            v-for='e in events'
+                            :key='e.id'
+                            :value='e.id'
+                        >
+                            {{ e.name }}
+                        </option>
+                    </select>
+                    <div class='small text-secondary mt-1'>
+                        The Event shows the progress of the checklist on its card on the Event Board.
+                    </div>
+                </div>
                 <div class='col-12'>
                     <label class='form-label'>Channels</label>
                     <ChannelSelect
@@ -105,6 +133,14 @@
                     Cancel
                 </button>
                 <button
+                    v-if='startedUid'
+                    class='btn btn-primary ms-auto'
+                    @click='emit("started", startedUid)'
+                >
+                    Open the checklist
+                </button>
+                <button
+                    v-else
                     class='btn btn-primary ms-auto'
                     :disabled='busy || !template || !name.trim() || !chosen.length'
                     @click='start'
@@ -118,7 +154,7 @@
 <script setup lang='ts'>
 import { ref, watch } from 'vue';
 import { TablerAlert, TablerInput, TablerModal } from '@tak-ps/vue-tabler';
-import type { DataSyncChoice, TemplateListItem } from './types.ts';
+import type { DataSyncChoice, EventChoice, TemplateListItem } from './types.ts';
 import ChannelSelect from './ChannelSelect.vue';
 import type ExCheckRelay from './relay.ts';
 
@@ -134,6 +170,10 @@ const props = defineProps<{
     initialChannels?: string[];
     /** Name of a Data Sync to start in */
     initialMission?: string;
+    /** The Events that the checklist can be linked to. Without it the dialog does not offer an Event */
+    events?: EventChoice[];
+    /** The Event to link to, to begin with */
+    initialEvent?: string;
     callsign: string;
 }>();
 const emit = defineEmits<{
@@ -145,6 +185,9 @@ const template = ref(props.selected || props.templates[0]?.uid || '');
 const name = ref('');
 const description = ref('');
 const mission = ref(props.initialMission || '');
+const eventId = ref(props.events?.some(e => e.id === props.initialEvent) ? props.initialEvent ?? '' : '');
+/** The checklist once it is started, when it could not be linked to everything that was asked for */
+const startedUid = ref('');
 const chosen = ref<string[]>((props.initialChannels ?? []).filter(c => props.channels.includes(c)));
 const busy = ref(false);
 const error = ref<Error | undefined>();
@@ -172,13 +215,27 @@ async function start(): Promise<void> {
             description: description.value,
             channels: chosen.value,
         });
-        // A checklist that is started but cannot be linked is still started: open it and say so there
+        // A checklist that is started but cannot be linked is still started: the dialog says what failed and offers to open it
+        const failed: string[] = [];
         if (mission.value) {
             try {
                 await props.relay.link(checklist.details.uid, mission.value);
             } catch (err) {
-                console.warn('[excheck] The checklist was started but could not be linked', err);
+                failed.push(`the Data Sync ${mission.value} (${err instanceof Error ? err.message : String(err)})`);
             }
+        }
+        if (eventId.value) {
+            const event = props.events?.find(e => e.id === eventId.value);
+            try {
+                await props.relay.linkEvent(eventId.value, checklist.details.uid, true, event?.name);
+            } catch (err) {
+                failed.push(`the Event ${event?.name ?? ''} (${err instanceof Error ? err.message : String(err)})`);
+            }
+        }
+        if (failed.length) {
+            startedUid.value = checklist.details.uid;
+            error.value = new Error(`The checklist was started, but could not be linked to ${failed.join(' and ')}. Open it and link it from its menu`);
+            return;
         }
         emit('started', checklist.details.uid);
     } catch (err) {
