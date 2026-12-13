@@ -76,8 +76,19 @@
                         A Data Sync lists the checklist and tells its subscribers when a task changes.
                     </div>
                 </div>
+                <div class='col-12'>
+                    <label class='form-label'>Channels</label>
+                    <ChannelSelect
+                        v-model='chosen'
+                        :options='channels'
+                        :disabled='busy'
+                    />
+                    <div class='small text-secondary mt-1'>
+                        Only people in these channels see the checklist, in CloudTAK, ATAK and WinTAK.
+                    </div>
+                </div>
                 <div class='col-12 small text-secondary'>
-                    Starts now as {{ callsign }}. Other TAK users in your channels see it in ExCheck on ATAK and WinTAK.
+                    Starts now as {{ callsign }}.
                 </div>
             </div>
             <div class='d-flex mt-3'>
@@ -89,7 +100,7 @@
                 </button>
                 <button
                     class='btn btn-primary ms-auto'
-                    :disabled='busy || !template || !name.trim()'
+                    :disabled='busy || !template || !name.trim() || !chosen.length'
                     @click='start'
                 >
                     {{ busy ? 'Starting' : 'Start checklist' }}
@@ -102,6 +113,7 @@
 import { ref, watch } from 'vue';
 import { TablerAlert, TablerInput, TablerModal } from '@tak-ps/vue-tabler';
 import type { DataSyncChoice, TemplateListItem } from './types.ts';
+import ChannelSelect from './ChannelSelect.vue';
 import type ExCheckRelay from './relay.ts';
 
 const props = defineProps<{
@@ -110,6 +122,10 @@ const props = defineProps<{
     /** The template to start with */
     selected?: string;
     missions: DataSyncChoice[];
+    /** The channels the user can choose from: the ones the user is subscribed to and can write to */
+    channels: string[];
+    /** The channels chosen to begin with, those of them that the user can choose from */
+    initialChannels?: string[];
     /** Name of a Data Sync to start in */
     initialMission?: string;
     callsign: string;
@@ -123,6 +139,7 @@ const template = ref(props.selected || props.templates[0]?.uid || '');
 const name = ref('');
 const description = ref('');
 const mission = ref(props.initialMission || '');
+const chosen = ref<string[]>((props.initialChannels ?? []).filter(c => props.channels.includes(c)));
 const busy = ref(false);
 const error = ref<Error | undefined>();
 
@@ -147,6 +164,7 @@ async function start(): Promise<void> {
         const checklist = await props.relay.start(template.value, {
             name: name.value.trim(),
             description: description.value,
+            channels: chosen.value,
         });
         // A checklist that is started but cannot be linked is still started: open it and say so there
         if (mission.value) {

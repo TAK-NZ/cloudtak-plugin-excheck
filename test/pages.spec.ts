@@ -69,11 +69,12 @@ function stubApi(callsign = 'SAM'): PluginAPI {
             }),
         },
         profile: { get: async () => callsign },
+        packages: { channels: async () => ['Police', 'FENZ'] },
     } as unknown as PluginAPI;
 }
 
 type Relay = {
-    [K in 'checklist' | 'task' | 'putTask' | 'active' | 'templates' | 'progress' | 'deleteTemplate']: ReturnType<typeof vi.fn>;
+    [K in 'checklist' | 'task' | 'putTask' | 'active' | 'templates' | 'progress' | 'deleteTemplate' | 'dataSync' | 'channels' | 'setChannels']: ReturnType<typeof vi.fn>;
 };
 
 function stubRelay(list: Checklist = checklist()): Relay & ExCheckRelay {
@@ -83,7 +84,10 @@ function stubRelay(list: Checklist = checklist()): Relay & ExCheckRelay {
         putTask: vi.fn(async () => ({ created: false })),
         active: vi.fn(async () => [list.details]),
         templates: vi.fn(async () => [{ uid: 'tpl', name: 'Cordon and Evacuation', description: '', creator: 'ALEX-IC', created: '2026-12-01T10:00:00.000Z' }]),
-        progress: vi.fn(async () => ({ uid: 'c1', name: list.details.name, total: 5, done: 2, overdue: 1, read: '2026-12-12T10:00:00.000Z' })),
+        progress: vi.fn(async () => ({ uid: 'c1', name: list.details.name, total: 5, done: 2, overdue: 1, read: '2026-12-12T10:00:00.000Z', missions: list.details.missions })),
+        dataSync: vi.fn(async (name: string) => ({ guid: `guid-of-${name}`, name, checklists: [] })),
+        channels: vi.fn(async () => ['Police']),
+        setChannels: vi.fn(async (_checklist: string, channels: string[]) => channels),
         deleteTemplate: vi.fn(async () => undefined),
     };
     return relay as Relay & ExCheckRelay;
@@ -236,12 +240,45 @@ describe('the checklist page', () => {
         await w.find('button[title="Open the Data Sync Op Kauri"]').trigger('click');
         expect(nav.push).toHaveBeenCalledWith('/menu/missions/g1');
     });
-    it('shows a Data Sync the user is not subscribed to as text', async () => {
+    it('opens a Data Sync the user is not subscribed to, which the page of the Data Sync offers to subscribe to', async () => {
         const list = checklist();
         list.details.missions = ['Elsewhere'];
-        const w = await mountChecklist(stubRelay(list));
-        expect(w.text()).toContain('Elsewhere');
-        expect(w.find('button[title^="Open the Data Sync"]').exists()).toBe(false);
+        const relay = stubRelay(list);
+        const w = await mountChecklist(relay);
+        await w.find('button[title="Open the Data Sync Elsewhere"]').trigger('click');
+        await flushPromises();
+        expect(relay.dataSync).toHaveBeenCalledWith('Elsewhere');
+        expect(nav.push).toHaveBeenCalledWith('/menu/missions/guid-of-Elsewhere');
+    });
+    it('says why a Data Sync could not be opened', async () => {
+        const list = checklist();
+        list.details.missions = ['Elsewhere'];
+        const relay = stubRelay(list);
+        relay.dataSync.mockRejectedValue(new RelayError(404, 'The Data Sync was not found on the TAK Server'));
+        const w = await mountChecklist(relay);
+        await w.find('button[title="Open the Data Sync Elsewhere"]').trigger('click');
+        await flushPromises();
+        expect(nav.push).not.toHaveBeenCalled();
+        expect(w.find('button[title^="The Data Sync could not be opened"]').attributes('title')).toContain('not found');
+    });
+    it('changes the channels of the checklist for its owner, with the channels of the checklist ticked', async () => {
+        const relay = stubRelay();
+        relay.channels.mockResolvedValue(['Police', 'Old channel']);
+        const w = await mountChecklist(relay);
+        // The menu is the host's dropdown, which a test does not open: the item sets this
+        (w.vm as unknown as { editingChannels: boolean }).editingChannels = true;
+        await flushPromises();
+        const boxes = [...document.body.querySelectorAll('.channel-list label')].map(l => [l.textContent?.trim(), (l.querySelector('input') as HTMLInputElement).checked]);
+        // The channels the user can write to, and the one the checklist has that the user is not in any more
+        expect(boxes).toEqual([['FENZ', false], ['Old channel', true], ['Police', true]]);
+        const save = () => [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Save channels') as HTMLButtonElement;
+        expect(save().disabled).toBe(true);
+        (document.body.querySelectorAll('.channel-list label input')[0] as HTMLInputElement).click();
+        await flushPromises();
+        save().click();
+        await flushPromises();
+        expect(relay.setChannels).toHaveBeenCalledWith('c1', ['Police', 'Old channel', 'FENZ']);
+        expect(w.find('[role="status"]').text()).toContain('Only people in');
     });
     it('says the checklist was stopped when the server no longer has it', async () => {
         const relay = stubRelay();
@@ -351,6 +388,16 @@ describe('the checklists page, when the TAK Server says a checklist changed', ()
         announce('started-in-atak');
         await vi.advanceTimersByTimeAsync(600);
         expect(relay.active).toHaveBeenCalledTimes(2);
+    });
+});
+describe('the checklists page and the Data Syncs of a checklist', () => {
+    it('shows the Data Syncs the checklist says it has now, not what the list of active checklists was behind on', async () => {
+        const relay = stubRelay();
+        relay.active.mockResolvedValue([{ ...checklist().details, missions: [] }]);
+        relay.progress.mockResolvedValue({ uid: 'c1', name: '', total: 5, done: 2, overdue: 1, read: '2026-12-12T10:00:00.000Z', missions: ['Op Kauri'] });
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay } });
+        await flushPromises();
+        expect(wrapper.find('[data-test="item"]').text()).toContain('Op Kauri');
     });
 });
 describe('the checklists page', () => {

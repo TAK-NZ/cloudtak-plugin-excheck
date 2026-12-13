@@ -53,6 +53,7 @@ const api = {
         }),
     },
     profile: { get: async () => 'SAM' },
+    packages: { channels: async () => ['Police', 'FENZ'] },
 } as unknown as PluginAPI;
 
 type Relay = {
@@ -64,7 +65,7 @@ function stubRelay(metadata: Record<string, unknown> = { owner: 'alex', excheck:
     const relay: Relay = {
         active: vi.fn(async () => [details(A, 'Waimakariri cordon'), details(B, 'Kaiapoi welfare centre'), details(C, 'Heli 2 safety brief')]),
         templates: vi.fn(async () => [{ uid: 'tpl', name: 'Cordon and Evacuation', description: '', creator: 'ALEX-IC', created: '2026-12-01T10:00:00.000Z' }]),
-        progress: vi.fn(async (uid: string) => ({ uid, name: '', total: 12, done: uid === A ? 7 : 3, overdue: uid === A ? 2 : 0, read: '2026-12-12T10:25:00.000Z' })),
+        progress: vi.fn(async (uid: string) => ({ uid, name: '', total: 12, done: uid === A ? 7 : 3, overdue: uid === A ? 2 : 0, read: '2026-12-12T10:25:00.000Z', missions: [] })),
         start: vi.fn(async () => ({ details: details('9a1e5c3e-1111-4222-8333-444455556666', 'Cordon and Evacuation'), columns: [], tasks: [] })),
         eventMetadata: vi.fn(async () => structuredClone(current)),
         setEventMetadata: vi.fn(async (_event: string, next: Record<string, unknown>) => { current = next; }),
@@ -100,6 +101,14 @@ const button = (text: string) => {
     const found = [...document.body.querySelectorAll('button')].filter(b => b.textContent?.trim() === text).at(-1);
     if (!found) throw new Error(`No button "${text}"`);
     return found as HTMLButtonElement;
+};
+
+
+/** Tick a channel in the dialog that is open */
+const tick = (name: string) => {
+    const label = [...document.body.querySelectorAll('.channel-list label')].find(l => l.textContent?.trim() === name);
+    if (!label) throw new Error(`No channel "${name}"`);
+    (label.querySelector('input') as HTMLInputElement).click();
 };
 
 describe('the checklists tab of an Event', () => {
@@ -143,9 +152,12 @@ describe('the checklists tab of an Event', () => {
         await mountTab(relay);
         button('Start checklist').click();
         await flushPromises();
+        tick('FENZ');
+        await flushPromises();
         button('Start checklist').click();
         await flushPromises();
         expect(relay.start).toHaveBeenCalledTimes(1);
+        expect(relay.start.mock.calls[0][1]).toMatchObject({ channels: ['FENZ'] });
         const started = '9a1e5c3e-1111-4222-8333-444455556666';
         expect(relay.setEventMetadata).toHaveBeenCalledWith('e1', { owner: 'alex', excheck: { checklists: [A, GONE, started] } });
         expect(nav.push).toHaveBeenCalledWith({ name: 'home-menu-plugin-excheck-view', params: { uid: started } });
@@ -156,6 +168,8 @@ describe('the checklists tab of an Event', () => {
         relay.setEventMetadata.mockRejectedValue(new Error('The Event cannot be changed'));
         const w = await mountTab(relay);
         button('Start checklist').click();
+        await flushPromises();
+        tick('FENZ');
         await flushPromises();
         button('Start checklist').click();
         await flushPromises();

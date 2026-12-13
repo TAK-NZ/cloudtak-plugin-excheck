@@ -106,6 +106,7 @@
         :relay='relay'
         :templates='templates'
         :missions='missions'
+        :channels='channels'
         :callsign='callsign'
         @close='starting = false'
         @started='started'
@@ -155,6 +156,7 @@ const templates = ref<TemplateListItem[]>([]);
 const progress = ref<Record<string, ChecklistProgress | undefined>>({});
 const missions = ref<DataSyncChoice[]>([]);
 const callsign = ref('CloudTAK User');
+const channels = ref<string[]>([]);
 const starting = ref(false);
 const linking = ref(false);
 
@@ -284,6 +286,12 @@ onMounted(async () => {
     });
     const push = props.api.missions.changes(TOOL).subscribe((change) => changed(change.name));
     unsubscribe = () => { sub.unsubscribe(); push.unsubscribe(); };
+
+    void props.api.packages.channels().then((list) => {
+        channels.value = list;
+    }).catch(() => {
+        // The dialog then says the user has no channel to write to
+    });
 
     void props.api.profile.get('tak_callsign').then((value) => {
         if (typeof value === 'string' && value) callsign.value = value;

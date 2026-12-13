@@ -46,10 +46,11 @@ const api = {
         }),
     },
     profile: { get: async () => 'SAM' },
+    packages: { channels: async () => ['Police', 'FENZ'] },
 } as unknown as PluginAPI;
 
 type Relay = {
-    [K in 'active' | 'templates' | 'progress' | 'start' | 'link']: ReturnType<typeof vi.fn>;
+    [K in 'active' | 'templates' | 'progress' | 'start' | 'link' | 'dataSync']: ReturnType<typeof vi.fn>;
 };
 
 function stubRelay(): Relay & ExCheckRelay {
@@ -60,7 +61,8 @@ function stubRelay(): Relay & ExCheckRelay {
             details('c3', 'Heli 2 safety brief', []),
         ]),
         templates: vi.fn(async () => [{ uid: 'tpl', name: 'Cordon and Evacuation', description: '', creator: 'ALEX-IC', created: '2026-12-01T10:00:00.000Z' }]),
-        progress: vi.fn(async (uid: string) => ({ uid, name: '', total: 12, done: 7, overdue: 2, read: '2026-12-12T10:00:00.000Z' })),
+        progress: vi.fn(async (uid: string) => ({ uid, name: '', total: 12, done: 7, overdue: 2, read: '2026-12-12T10:00:00.000Z', missions: [] })),
+        dataSync: vi.fn(async (name: string) => ({ guid: 'g1', name, checklists: [] })),
         start: vi.fn(async () => ({ details: details('c9', 'Cordon and Evacuation', []), columns: [], tasks: [] })),
         link: vi.fn(async () => undefined),
     };
@@ -99,6 +101,14 @@ const button = (text: string) => {
     return found as HTMLButtonElement;
 };
 
+
+/** Tick a channel in the dialog that is open */
+const tick = (name: string) => {
+    const label = [...document.body.querySelectorAll('.channel-list label')].find(l => l.textContent?.trim() === name);
+    if (!label) throw new Error(`No channel "${name}"`);
+    (label.querySelector('input') as HTMLInputElement).click();
+};
+
 describe('the checklists tab of a Data Sync', () => {
     it('lists the checklists linked to the Data Sync with their progress, and no others', async () => {
         const relay = stubRelay();
@@ -133,11 +143,50 @@ describe('the checklists tab of a Data Sync', () => {
         await flushPromises();
         const sync = document.body.querySelector('#excheck-start-sync') as HTMLSelectElement;
         expect(sync.value).toBe('Op Kauri');
+        // A checklist is started in the channels that are chosen, and not before one is
+        expect(button('Start checklist').disabled).toBe(true);
+        tick('Police');
+        await flushPromises();
         button('Start checklist').click();
         await flushPromises();
         expect(relay.start).toHaveBeenCalledTimes(1);
+        expect(relay.start.mock.calls[0][1]).toMatchObject({ channels: ['Police'] });
         expect(relay.link).toHaveBeenCalledWith('c9', 'Op Kauri');
         expect(nav.push).toHaveBeenCalledWith({ name: 'home-menu-plugin-excheck-view', params: { uid: 'c9' } });
+    });
+
+    it('offers the channels the user can write to, and says when there are none', async () => {
+        const relay = stubRelay();
+        await mountTab(relay);
+        button('Start checklist').click();
+        await flushPromises();
+        const offered = [...document.body.querySelectorAll('.channel-list label')].map(l => l.textContent?.trim());
+        expect(offered).toEqual(['Police', 'FENZ']);
+        wrapper?.unmount();
+        wrapper = undefined;
+        document.body.innerHTML = '';
+        const none = { ...api, packages: { channels: async () => [] } } as unknown as PluginAPI;
+        wrapper = mount(MissionTab, { props: { api: none, relay: stubRelay(), mission: { guid: 'g1', name: 'Op Kauri', tool: 'public' } }, attachTo: document.body });
+        await flushPromises();
+        button('Start checklist').click();
+        await flushPromises();
+        expect(document.body.textContent).toContain('You are not subscribed to a channel you can write to.');
+        expect(button('Start checklist').disabled).toBe(true);
+    });
+
+    it('lists a checklist the Data Sync says is linked to it, although the list of active checklists is behind', async () => {
+        const relay = stubRelay();
+        relay.active.mockResolvedValue([details('c1', 'Waimakariri cordon', []), details('c3', 'Heli 2 safety brief', [])]);
+        relay.dataSync.mockResolvedValue({ guid: 'g1', name: 'Op Kauri', checklists: ['c1'] });
+        const w = await mountTab(relay);
+        expect(w.findAll('.checklist').map(c => c.text()).join(' ')).toContain('Waimakariri cordon');
+        expect(w.findAll('.checklist')).toHaveLength(1);
+        expect(relay.dataSync).toHaveBeenCalledWith('Op Kauri');
+        // And still lists the checklists that the list says are linked when the Data Sync cannot be read
+        relay.dataSync.mockRejectedValue(new Error('down'));
+        wrapper?.unmount();
+        const again = await mountTab(relay);
+        expect(again.findAll('.checklist')).toHaveLength(0);
     });
 
     it('cannot start a checklist when there are no templates', async () => {

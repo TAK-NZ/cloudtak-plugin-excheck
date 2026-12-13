@@ -88,6 +88,7 @@
         :relay='relay'
         :templates='templates'
         :missions='missions'
+        :channels='channels'
         :initial-mission='mission.name'
         :callsign='callsign'
         @close='starting = false'
@@ -133,6 +134,9 @@ const templates = ref<TemplateListItem[]>([]);
 const progress = ref<Record<string, ChecklistProgress>>({});
 const missions = ref<DataSyncChoice[]>([]);
 const callsign = ref('CloudTAK User');
+const channels = ref<string[]>([]);
+/** The UIDs of the checklists the TAK Server says are linked to this Data Sync */
+const linkedUids = ref<string[]>([]);
 const starting = ref(false);
 const linking = ref(false);
 
@@ -142,8 +146,9 @@ let unsubscribe: (() => void) | undefined;
 let pushed: ReturnType<typeof setTimeout> | undefined;
 const changedUids = new Set<string>();
 
-const linked = computed(() => all.value.filter(c => c.missions.includes(props.mission.name)));
-const candidates = computed(() => all.value.filter(c => !c.missions.includes(props.mission.name)));
+// The Data Sync itself says which checklists are linked to it. The list of active checklists can be behind on that, so what it says is added
+const linked = computed(() => all.value.filter(c => linkedUids.value.includes(c.uid) || c.missions.includes(props.mission.name)));
+const candidates = computed(() => all.value.filter(c => !linked.value.includes(c)));
 
 function asError(err: unknown): Error {
     return err instanceof Error ? err : new Error(String(err));
@@ -170,13 +175,19 @@ async function refresh(): Promise<void> {
     loading.value = true;
     error.value = undefined;
     try {
-        const [list, tpl] = await Promise.all([props.relay.active(), props.relay.templates()]);
+        const [list, tpl, sync] = await Promise.all([
+            props.relay.active(),
+            props.relay.templates(),
+            // A Data Sync that cannot be read leaves what the list says
+            props.relay.dataSync(props.mission.name).catch(() => undefined),
+        ]);
         if (gen !== generation) return;
+        linkedUids.value = sync ? sync.checklists : [];
         all.value = list;
         templates.value = tpl;
         loaded.value = true;
         loading.value = false;
-        await loadProgress(list.filter(c => c.missions.includes(props.mission.name)), gen);
+        await loadProgress(linked.value, gen);
     } catch (err) {
         if (gen !== generation) return;
         error.value = asError(err);
@@ -222,6 +233,12 @@ onMounted(async () => {
     });
     const push = props.api.missions.changes(TOOL).subscribe((change) => changed(change.name));
     unsubscribe = () => { sub.unsubscribe(); push.unsubscribe(); };
+
+    void props.api.packages.channels().then((list) => {
+        channels.value = list;
+    }).catch(() => {
+        // The dialog then says the user has no channel to write to
+    });
 
     void props.api.profile.get('tak_callsign').then((value) => {
         if (typeof value === 'string' && value) callsign.value = value;

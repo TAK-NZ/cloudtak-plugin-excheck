@@ -95,10 +95,11 @@
                                         class='badge bg-red-lt'
                                     >{{ progress[c.uid].overdue }} overdue</span>
                                     <MissionBadge
-                                        v-for='mission in c.missions'
+                                        v-for='mission in missionsOf(c)'
                                         :key='mission'
                                         :name='mission'
                                         :guid='guidOf(mission)'
+                                        :relay='relay'
                                     />
                                 </div>
                                 <div class='text-secondary small d-flex flex-wrap align-items-center gap-2'>
@@ -178,6 +179,7 @@
         :templates='templates'
         :selected='starting'
         :missions='missions'
+        :channels='channels'
         :callsign='callsign'
         @close='starting = undefined'
         @started='started'
@@ -220,6 +222,8 @@ const templates = ref<TemplateListItem[]>([]);
 const progress = ref<Record<string, ChecklistProgress>>({});
 const missions = ref<DataSyncChoice[]>([]);
 const callsign = ref('CloudTAK User');
+/** The channels the user is subscribed to and can write to, which a checklist can be started in */
+const channels = ref<string[]>([]);
 /** The UID of the template to start with, an empty string to choose, undefined when the dialog is closed */
 const starting = ref<string | undefined>();
 const uploading = ref(false);
@@ -306,6 +310,11 @@ function guidOf(name: string): string | undefined {
     return missions.value.find(mission => mission.name === name)?.guid;
 }
 
+/** The Data Syncs of a checklist as the checklist says now, once it is read: the list of active checklists can be behind */
+function missionsOf(c: ChecklistDetails): string[] {
+    return progress.value[c.uid]?.missions ?? c.missions;
+}
+
 function newTemplate(): void {
     void router.push({ name: NEW_TEMPLATE_ROUTE });
 }
@@ -345,6 +354,12 @@ onMounted(async () => {
     });
     const push = props.api.missions.changes(TOOL).subscribe((change) => changed(change.name));
     unsubscribe = () => { sub.unsubscribe(); push.unsubscribe(); };
+
+    void props.api.packages.channels().then((list) => {
+        channels.value = list;
+    }).catch(() => {
+        // The dialog then says the user has no channel to write to
+    });
 
     void props.api.profile.get('tak_callsign').then((value) => {
         if (typeof value === 'string' && value) callsign.value = value;

@@ -61,6 +61,8 @@ export interface ChecklistProgress {
     done: number;
     overdue: number;
     read: string;
+    /** The Data Syncs the checklist itself says it is linked to */
+    missions: string[];
 }
 
 /** What the plugin needs from the app: the server address, the session token and `fetch` */

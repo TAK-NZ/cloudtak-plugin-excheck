@@ -21,6 +21,15 @@
                         </div>
                         <div
                             class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
+                            @click='editingChannels = true'
+                        >
+                            <IconUsersGroup
+                                :size='32'
+                                stroke='1'
+                            /><span class='mx-2'>Channels</span>
+                        </div>
+                        <div
+                            class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
                             @click='savingTemplate = true'
                         >
                             <IconTemplate
@@ -130,6 +139,7 @@
                                 :key='mission'
                                 :name='mission'
                                 :guid='guidOf(mission)'
+                                :relay='relay'
                             />
                             <span class='small text-secondary'>
                                 Started {{ when(checklist.details.startTime) }} by {{ checklist.details.creatorCallsign }}
@@ -200,6 +210,15 @@
         @close='linking = false'
         @changed='load(true)'
     />
+    <ChannelsDialog
+        v-if='editingChannels && checklist'
+        :relay='relay'
+        :checklist='checklist.details.uid'
+        :name='checklist.details.name'
+        :available='channels'
+        @close='editingChannels = false'
+        @saved='channelsSaved'
+    />
     <SaveTemplateDialog
         v-if='savingTemplate && checklist'
         :relay='relay'
@@ -223,12 +242,13 @@ import { useRoute, useRouter } from 'vue-router';
 import type { PluginAPI } from '@tak-ps/cloudtak';
 import { TablerAlert, TablerDropdown, TablerIconButton, TablerLoading, TablerNone, TablerPillGroup, TablerRefreshButton } from '@tak-ps/vue-tabler';
 import {
-    IconAccessPoint, IconCloudPin, IconDotsVertical, IconDownload, IconFile, IconTemplate, IconTrash,
+    IconAccessPoint, IconCloudPin, IconDotsVertical, IconDownload, IconFile, IconTemplate, IconTrash, IconUsersGroup,
 } from '@tabler/icons-vue';
 import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
 import MissionBadge from './MissionBadge.vue';
 import ProgressBar from './ProgressBar.vue';
 import TaskCard from './TaskCard.vue';
+import ChannelsDialog from './ChannelsDialog.vue';
 import LinkDialog from './LinkDialog.vue';
 import SaveTemplateDialog from './SaveTemplateDialog.vue';
 import StopDialog from './StopDialog.vue';
@@ -264,6 +284,9 @@ const missions = ref<DataSyncChoice[]>([]);
 const callsign = ref('CloudTAK User');
 
 const linking = ref(false);
+const editingChannels = ref(false);
+/** The channels the user is subscribed to and can write to */
+const channels = ref<string[]>([]);
 const savingTemplate = ref(false);
 const stopping = ref(false);
 
@@ -404,6 +427,11 @@ function guidOf(name: string): string | undefined {
     return missions.value.find(mission => mission.name === name)?.guid;
 }
 
+function channelsSaved(saved: string[]): void {
+    editingChannels.value = false;
+    notice.value = `Only people in ${saved.join(', ')} see this checklist now.`;
+}
+
 function templateSaved(): void {
     savingTemplate.value = false;
     notice.value = 'Saved as a template. It is in the Templates list.';
@@ -437,6 +465,12 @@ onMounted(async () => {
         missions.value = list;
     });
     unsubscribe = () => sub.unsubscribe();
+
+    void props.api.packages.channels().then((list) => {
+        channels.value = list;
+    }).catch(() => {
+        // The dialog then offers the channels of the checklist only
+    });
 
     void props.api.profile.get('tak_callsign').then((value) => {
         if (typeof value === 'string' && value) callsign.value = value;

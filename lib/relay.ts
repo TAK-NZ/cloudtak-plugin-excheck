@@ -146,8 +146,26 @@ export default class ExCheckRelay {
     }
 
     /** Start a checklist from a template */
-    start(template: string, body: { name: string; description: string; startTime?: string }): Promise<Checklist> {
+    /** `channels` are the channels that can see the checklist. Without them it is visible to all of the user's channels */
+    start(template: string, body: { name: string; description: string; startTime?: string; channels?: string[] }): Promise<Checklist> {
         return this.request(`/template/${encodeURIComponent(template)}/start`, { method: 'POST', body });
+    }
+
+    // The channels of a checklist, and Data Syncs by name
+    async channels(checklist: string): Promise<string[]> {
+        return (await this.request<{ channels: string[] }>(`/checklist/${encodeURIComponent(checklist)}/channels`)).channels;
+    }
+
+    async setChannels(checklist: string, channels: string[]): Promise<string[]> {
+        return (await this.request<{ channels: string[] }>(`/checklist/${encodeURIComponent(checklist)}/channels`, {
+            method: 'PUT',
+            body: { channels },
+        })).channels;
+    }
+
+    /** A Data Sync by name: its GUID, which opens it in the app, and the UIDs of the checklists linked to it */
+    dataSync(name: string): Promise<{ guid: string; name: string; checklists: string[] }> {
+        return this.request(`/datasync/${encodeURIComponent(name)}`);
     }
 
     async createTemplate(template: Checklist): Promise<string> {
