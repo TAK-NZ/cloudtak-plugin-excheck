@@ -17,4 +17,6 @@ export const POLL_MS = 20000;
 export const PUSH_DELAY_MS = 500;
 /** The tool name the TAK Server gives the Mission of a checklist */
 export const TOOL = 'ExCheck';
+/** The key of the tab the plugin adds to the page of a Data Sync */
+export const MISSION_TAB_KEY = 'checklists';
 export const REQUEST_TIMEOUT_MS = 30000;

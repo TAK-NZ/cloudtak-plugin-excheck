@@ -1,14 +1,15 @@
 import type { App } from 'vue';
-import { h } from 'vue';
+import { defineComponent, h } from 'vue';
 import type { PluginAPI, PluginInstance } from '@tak-ps/cloudtak';
 import { IconChecklist } from '@tabler/icons-vue';
 import ChecklistsPage from './lib/ChecklistsPage.vue';
 import ChecklistPage from './lib/ChecklistPage.vue';
+import MissionTab from './lib/MissionTab.vue';
 import TemplateEditorPage from './lib/TemplateEditorPage.vue';
 import ExCheckRelay from './lib/relay.ts';
 import { host } from './lib/host.ts';
 import {
-    EDIT_TEMPLATE_PATH, EDIT_TEMPLATE_ROUTE, LIST_PATH, LIST_ROUTE, MENU_KEY, NEW_TEMPLATE_PATH, NEW_TEMPLATE_ROUTE, VIEW_PATH, VIEW_ROUTE,
+    EDIT_TEMPLATE_PATH, EDIT_TEMPLATE_ROUTE, LIST_PATH, LIST_ROUTE, MENU_KEY, MISSION_TAB_KEY, NEW_TEMPLATE_PATH, NEW_TEMPLATE_ROUTE, VIEW_PATH, VIEW_ROUTE,
 } from './lib/constants.ts';
 
 /**
@@ -60,6 +61,7 @@ export default class ExCheckPlugin implements PluginInstance {
 
     async enable(): Promise<void> {
         this.addRoutes();
+        this.addMissionTab();
 
         this.api.menu.add({
             key: MENU_KEY,
@@ -71,7 +73,26 @@ export default class ExCheckPlugin implements PluginInstance {
         });
     }
 
+    // The tab on the page of a Data Sync lists the checklists linked to it, and starts and links them
+    private addMissionTab(): void {
+        const { api, relay } = this;
+        this.api.missionTabs.add({
+            key: MISSION_TAB_KEY,
+            label: 'Checklists',
+            icon: IconChecklist,
+            component: defineComponent({
+                name: 'ExCheckMissionTab',
+                props: { mission: { type: Object, required: true } },
+                setup: props => () => h(MissionTab, { api, relay, mission: props.mission as { guid: string; name: string; tool?: string } }),
+            }),
+        });
+    }
     async disable(): Promise<void> {
+        try {
+            this.api.missionTabs.remove(MISSION_TAB_KEY);
+        } catch {
+            // Already removed
+        }
         try {
             this.api.menu.remove(MENU_KEY);
         } catch {
