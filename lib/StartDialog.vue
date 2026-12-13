@@ -86,6 +86,12 @@
                     <div class='small text-secondary mt-1'>
                         Only people in the channels you tick can see this checklist, in CloudTAK, ATAK and WinTAK.
                     </div>
+                    <div
+                        v-if='chosen.length > 1'
+                        class='small text-secondary mt-1'
+                    >
+                        With more than one channel, people who are only in one of them may not see a task that someone in another one ticked.
+                    </div>
                 </div>
                 <div class='col-12 small text-secondary'>
                     Starts now as {{ callsign }}.

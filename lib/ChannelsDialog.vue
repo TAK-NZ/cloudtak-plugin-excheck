@@ -31,6 +31,12 @@
                     Only people in the channels you tick can see this checklist, in CloudTAK, ATAK and WinTAK.
                     Only the person who started the checklist can change them.
                 </div>
+                <div
+                    v-if='selected.length > 1'
+                    class='small text-secondary mt-1'
+                >
+                    With more than one channel, people who are only in one of them may not see a task that someone in another one ticked.
+                </div>
             </template>
             <div class='d-flex mt-3'>
                 <button
