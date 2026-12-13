@@ -16,7 +16,7 @@ describe('templateCSV', () => {
 
     it('has the column names, then the format of each column, then a row per task', () => {
         expect(lines[0]).toBe(',Task,Owner,Due');
-        expect(lines[1]).toBe(',type=ShortString|width=300|bgcolor=#ffffff|textcolor=#000000|editable=false,type=List|width=120|bgcolor=#ffffff|textcolor=#000000|editable=true,type=RelativeTime|width=80|bgcolor=|textcolor=|editable=false');
+        expect(lines[1]).toBe(',type=ShortString|width=300|bgcolor=#ffffff|textcolor=#000000|editable=false,type=List|width=120|bgcolor=#ffffff|textcolor=#000000|editable=true,type=RelativeTime|width=80|editable=false');
         expect(lines).toHaveLength(2 + 7 + 1);
         expect(lines[lines.length - 1]).toBe('');
     });
@@ -24,6 +24,10 @@ describe('templateCSV', () => {
     it('marks a heading row with break=true', () => {
         expect(lines[2]).toBe('break=true,Phase 1,,');
         expect(lines[3]).toBe(',Close the bridge,Police,T+00:15');
+    });
+
+    it('writes no key without a value, which the TAK Server cannot read', () => {
+        expect(templateCSV(checklist())).not.toMatch(/(bgcolor|textcolor|width|type)=(\||,|\r)/);
     });
 
     it('keeps the first cell of a task row empty when it has nothing to format', () => {

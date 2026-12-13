@@ -23,13 +23,14 @@ function row(cells: string[]): string {
 export function templateCSV(checklist: Checklist): string {
     const lines: string[] = [];
     lines.push(row(['', ...checklist.columns.map(column => column.name)]));
-    lines.push(row(['', ...checklist.columns.map(column => [
-        `type=${column.type}`,
-        `width=${column.width}`,
-        `bgcolor=${column.bgColor}`,
-        `textcolor=${column.textColor}`,
-        `editable=${column.editable}`,
-    ].join('|'))]));
+    // A key with no value ("bgcolor=") is left out: the TAK Server reads the value of each key it finds and fails on a missing one
+    lines.push(row(['', ...checklist.columns.map((column) => {
+        const parts = [`type=${column.type}`, `width=${column.width}`];
+        if (column.bgColor) parts.push(`bgcolor=${column.bgColor}`);
+        if (column.textColor) parts.push(`textcolor=${column.textColor}`);
+        parts.push(`editable=${column.editable}`);
+        return parts.join('|');
+    })]));
 
     for (const task of [...checklist.tasks].sort((a, b) => a.number - b.number)) {
         const format: string[] = [];

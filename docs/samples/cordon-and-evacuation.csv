@@ -1,0 +1,17 @@
+,Task,Owner,Due,Notes
+,type=ShortString|width=300|bgcolor=#FFFFFF|textcolor=#000000|editable=false,type=ShortString|width=120|editable=true,type=RelativeTime|width=80|editable=false,type=LongString|width=300|editable=true
+break=true|bgcolor=#2C3E50,Phase 1: Cordon,,,
+,Close the bridge,Police,00:15,Cones and tape on both sides. Confirm by radio.
+,Place cordon signs on the state highway,NZTA,00:20,
+,Confirm the cordon with Operations,IC,00:25,Read back the cordon points.
+break=true|bgcolor=#2C3E50,Phase 2: Evacuation,,,
+,Door-knock zone A,Team 1,00:30,Note any resident who needs help to leave.
+,Door-knock zone B,Team 2,00:45,
+,Register vulnerable residents,Welfare,00:45,Rest home and home-care clients first.
+,Confirm the rest home is evacuated,Team 1,01:00,
+,Account for all residents of zones A and B,IC,01:15,
+break=true|bgcolor=#2C3E50,Phase 3: Welfare,,,
+,Open the welfare centre,Welfare,01:00,Hall keys are with the caretaker.
+,Arrange buses to the welfare centre,Logistics,01:30,
+,Notify the Civil Defence duty officer,IC,01:30,
+,Hand over to the recovery manager,IC,02:00,Brief on open tasks and the cordon state.
