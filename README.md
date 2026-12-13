@@ -12,6 +12,7 @@ CloudTAK plugin for ExCheck execution checklists. It lists the checklists and te
 * **Start** a checklist from a template, with a name and a description, and optionally in a Data Sync you are subscribed to.
 * **Checklists tab** on the page of a Data Sync you are subscribed to: the checklists linked to it with their progress, a Start checklist button that starts one in this Data Sync, and Link existing, which links a checklist that is in no Data Sync or in another one. The tab follows the TAK Server's announcements like the other pages.
 * **Event Board.** A **Checklists** tab on the page of an Event lists the checklists the Event links to with their progress, starts a checklist and links it to the Event, links an existing one and unlinks one. The link is kept in the metadata of the Event, under the key `excheck` (`{ "excheck": { "checklists": [uid] } }`), where it shows with the other metadata of the Event. A card of the board with linked checklists shows their progress added up, the number overdue and when the progress was read. The tab only lets a user who may change the Event link and unlink.
+* **Gate on a column of the Event Board.** The editor of a column has a Checklists setting: Events move to the column only when their checklists are complete. When someone moves an Event there from the board or the list, CloudTAK reads its checklists from the TAK Server and, if some tasks are open, refuses the move with the checklists, how many tasks are open and overdue, and which, and a button that opens the checklist. An Event with no checklist moves freely, and so does one whose checklist was stopped. A checklist that cannot be read refuses the move, because it is not known to be complete. The gate is made by CloudTAK only: ATAK, WinTAK and the API do not check it.
 * **Data Sync** (in the menu of a checklist): link the checklist to a Data Sync, which then lists it and tells its subscribers when a task changes, or unlink it. A checklist is linked to one Data Sync at a time, so linking it to another moves it.
 * **Save as template** makes a template from a running checklist, without who did what, notes or absolute due times.
 * **Template editor** (the New Template button, or Edit on a template): name and describe the template, add, rename, retype, reorder and remove columns (a list column has its choices), and add, move and delete tasks and phases. It saves a new template, and when it edits one it can replace the original. A checklist that is running keeps the tasks it started with, so tasks and phases are added in a template, not in a running checklist: the TAK Server stores a task added to a running checklist but does not list it.
@@ -19,15 +20,13 @@ CloudTAK plugin for ExCheck execution checklists. It lists the checklists and te
 * **Download** a record of a checklist as CSV (every column, then status, who completed it, when, the due time and the notes), or a template CSV that can be uploaded again.
 * **Stop** a checklist. The TAK Server deletes the checklist and its tasks and keeps no archive, so the dialog offers the record first.
 
-## Not in it yet
+## Plan
 
-* A gate on the Event Board: a column that an Event cannot move to until its checklists are complete. It needs a setting on the column.
-
-The plan is in TAK-NZ/CloudTAK#319.
+The plan and what is not built yet are in TAK-NZ/CloudTAK#319.
 
 ## Requirements
 
-The [TAK-NZ CloudTAK fork](https://github.com/TAK-NZ/CloudTAK) with the ExCheck relay (`/api/marti/excheck`), and a TAK Server that answers `/Marti/api/excheck` on its API port. The plugin has no artwork and adds no dependency to the app.
+The [TAK-NZ CloudTAK fork](https://github.com/TAK-NZ/CloudTAK) with the ExCheck relay (`/api/marti/excheck`) and its plugin extension points (tabs on a Data Sync and on an Event, rows on the cards of the Event Board, rules for Event Board columns), and a TAK Server that answers `/Marti/api/excheck` on its API port. The plugin has no artwork and adds no dependency to the app.
 
 ## Install
 
