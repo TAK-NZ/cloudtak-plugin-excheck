@@ -120,6 +120,13 @@
         @close='starting = false'
         @started='started'
     />
+    <ChecklistDialog
+        v-if='viewing'
+        :api='api'
+        :relay='relay'
+        :uid='viewing'
+        @close='closeViewing'
+    />
     <PickChecklistDialog
         v-if='linking'
         :title='`Link a checklist to ${event.name}`'
@@ -136,11 +143,12 @@ import { useRouter } from 'vue-router';
 import type { PluginAPI } from '@tak-ps/cloudtak';
 import { TablerAlert, TablerLoading, TablerNone } from '@tak-ps/vue-tabler';
 import { IconChevronRight } from '@tabler/icons-vue';
+import ChecklistDialog from './ChecklistDialog.vue';
 import PickChecklistDialog from './PickChecklistDialog.vue';
 import ProgressBar from './ProgressBar.vue';
 import StartDialog from './StartDialog.vue';
 import { MAX_LINKS, linkedChecklists, withChecklist, withoutChecklist } from './eventLinks.ts';
-import { PUSH_DELAY_MS, TOOL } from './constants.ts';
+import { PUSH_DELAY_MS, TOOL, VIEW_ROUTE } from './constants.ts';
 import { openChecklist } from './openChecklist.ts';
 import { when } from './model.ts';
 import type ExCheckRelay from './relay.ts';
@@ -173,6 +181,15 @@ const callsign = ref('CloudTAK User');
 const channels = ref<string[]>([]);
 const starting = ref(false);
 const linking = ref(false);
+/** The checklist that is open in the dialog, which is on the Event Board page where the app has no page for it */
+const viewing = ref('');
+/** The progress of the checklist is read again, as the tasks may have been ticked in the dialog */
+function closeViewing(): void {
+    const uid = viewing.value;
+    viewing.value = '';
+    if (uid) void loadProgress([uid], generation);
+    props.refresh?.();
+}
 
 const PROGRESS_CONCURRENCY = 4;
 let generation = 0;
@@ -287,8 +304,10 @@ async function started(uid: string): Promise<void> {
     }
 }
 
+/** In the app a checklist has its page. On the Event Board page it opens in a wide dialog, over the Event */
 function open(uid: string): void {
-    openChecklist(router, uid);
+    if (router.hasRoute(VIEW_ROUTE)) openChecklist(router, uid);
+    else viewing.value = uid;
 }
 
 /** After a short wait the progress of the changed checklists of the Event is read, or the list when one is not known */

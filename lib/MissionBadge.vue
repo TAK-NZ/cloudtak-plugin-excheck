@@ -17,6 +17,7 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { IconCloudPin } from '@tabler/icons-vue';
+import { openInApp } from './openChecklist.ts';
 import type ExCheckRelay from './relay.ts';
 
 const props = defineProps<{
@@ -48,6 +49,6 @@ async function open(): Promise<void> {
         }
     }
 
-    void router.push(`/menu/missions/${guid}`);
+    openInApp(router, `/menu/missions/${guid}`);
 }
 </script>

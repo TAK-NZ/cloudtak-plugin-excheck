@@ -107,12 +107,22 @@
                 <div class='col-12'>
                     <label class='form-label'>Channels</label>
                     <ChannelSelect
-                        v-model='chosen'
+                        :model-value='chosen'
                         :options='channels'
                         :disabled='busy'
+                        @update:model-value='pick'
                     />
                     <div class='small text-secondary mt-1'>
                         Only people in the channels you tick can see this checklist, in CloudTAK, ATAK and WinTAK.
+                        <template v-if='fromTemplate'>
+                            The channels of the template are ticked to begin with.
+                        </template>
+                    </div>
+                    <div
+                        v-if='leftOut.length'
+                        class='small text-secondary mt-1'
+                    >
+                        The template is also in {{ leftOut.join(", ") }}, which you cannot write to, so the checklist is not.
                     </div>
                     <div
                         v-if='chosen.length > 1'
@@ -152,7 +162,7 @@
     </TablerModal>
 </template>
 <script setup lang='ts'>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { TablerAlert, TablerInput, TablerModal } from '@tak-ps/vue-tabler';
 import type { DataSyncChoice, EventChoice, TemplateListItem } from './types.ts';
 import ChannelSelect from './ChannelSelect.vue';
@@ -188,7 +198,22 @@ const mission = ref(props.initialMission || '');
 const eventId = ref(props.events?.some(e => e.id === props.initialEvent) ? props.initialEvent ?? '' : '');
 /** The checklist once it is started, when it could not be linked to everything that was asked for */
 const startedUid = ref('');
-const chosen = ref<string[]>((props.initialChannels ?? []).filter(c => props.channels.includes(c)));
+/** The channels the template was stored in, those of them that the user can choose from. None when that is not known */
+function channelsOfTemplate(uid: string): string[] {
+    return (props.templates.find(t => t.uid === uid)?.channels ?? []).filter(c => props.channels.includes(c));
+}
+const given = (props.initialChannels ?? []).filter(c => props.channels.includes(c));
+const chosen = ref<string[]>(given.length ? given : channelsOfTemplate(template.value));
+/** Whether the channels were ticked by the user, whose choice is not changed when the template is */
+const picked = ref(false);
+/** Whether the ticks are those of the template, which the dialog says */
+const fromTemplate = computed(() => !picked.value && !given.length && chosen.value.length > 0 && chosen.value.every(c => channelsOfTemplate(template.value).includes(c)));
+/** Channels of the template that the user cannot write to */
+const leftOut = computed(() => (props.templates.find(t => t.uid === template.value)?.channels ?? []).filter(c => !props.channels.includes(c)));
+function pick(next: string[]): void {
+    picked.value = true;
+    chosen.value = next;
+}
 const busy = ref(false);
 const error = ref<Error | undefined>();
 
@@ -200,6 +225,9 @@ function templateName(uid: string): string {
 let typed = false;
 watch(template, (uid) => {
     if (!typed) name.value = templateName(uid);
+    // The channels follow the template until the user has chosen their own, and stay as they are for one that has none known
+    const own = channelsOfTemplate(uid);
+    if (!picked.value && own.length) chosen.value = own;
 }, { immediate: true });
 watch(name, (value) => {
     if (value !== templateName(template.value)) typed = true;

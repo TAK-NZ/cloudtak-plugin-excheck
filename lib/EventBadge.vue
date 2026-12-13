@@ -14,6 +14,7 @@
 <script setup lang='ts'>
 import { useRouter } from 'vue-router';
 import { IconLayoutKanban } from '@tabler/icons-vue';
+import { openInApp } from './openChecklist.ts';
 const props = defineProps<{
     id: string;
     name: string;
@@ -21,6 +22,6 @@ const props = defineProps<{
 const router = useRouter();
 /** The page of the Event in the app, where its Checklists tab and section are */
 function open(): void {
-    void router.push(`/event/${encodeURIComponent(props.id)}`);
+    openInApp(router, `/event/${encodeURIComponent(props.id)}`);
 }
 </script>

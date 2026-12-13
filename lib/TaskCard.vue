@@ -80,52 +80,54 @@
             v-if='expanded'
             class='d-flex flex-column gap-2 border-top pt-2'
         >
-            <template
-                v-for='(column, i) in columns'
-                :key='i'
-            >
-                <div v-if='column.editable'>
+            <div :class='wide ? "edit-grid" : "d-flex flex-column gap-2"'>
+                <template
+                    v-for='(column, i) in columns'
+                    :key='i'
+                >
+                    <div v-if='column.editable'>
+                        <label
+                            class='small text-secondary'
+                            :for='`excheck-${task.uid}-${i}`'
+                        >{{ column.name }}</label>
+                        <select
+                            v-if='column.type === "List"'
+                            :id='`excheck-${task.uid}-${i}`'
+                            v-model='values[i]'
+                            class='form-select'
+                        >
+                            <option value=''>
+                                (none)
+                            </option>
+                            <option
+                                v-for='item in column.items'
+                                :key='item'
+                                :value='item'
+                            >
+                                {{ item }}
+                            </option>
+                        </select>
+                        <input
+                            v-else
+                            :id='`excheck-${task.uid}-${i}`'
+                            v-model='values[i]'
+                            class='form-control'
+                            :type='column.type === "Integer" ? "number" : "text"'
+                        >
+                    </div>
+                </template>
+                <div :class='{ "edit-notes": wide }'>
                     <label
                         class='small text-secondary'
-                        :for='`excheck-${task.uid}-${i}`'
-                    >{{ column.name }}</label>
-                    <select
-                        v-if='column.type === "List"'
-                        :id='`excheck-${task.uid}-${i}`'
-                        v-model='values[i]'
-                        class='form-select'
-                    >
-                        <option value=''>
-                            (none)
-                        </option>
-                        <option
-                            v-for='item in column.items'
-                            :key='item'
-                            :value='item'
-                        >
-                            {{ item }}
-                        </option>
-                    </select>
-                    <input
-                        v-else
-                        :id='`excheck-${task.uid}-${i}`'
-                        v-model='values[i]'
+                        :for='`excheck-${task.uid}-notes`'
+                    >Notes</label>
+                    <textarea
+                        :id='`excheck-${task.uid}-notes`'
+                        v-model='notes'
                         class='form-control'
-                        :type='column.type === "Integer" ? "number" : "text"'
-                    >
+                        rows='2'
+                    />
                 </div>
-            </template>
-            <div>
-                <label
-                    class='small text-secondary'
-                    :for='`excheck-${task.uid}-notes`'
-                >Notes</label>
-                <textarea
-                    :id='`excheck-${task.uid}-notes`'
-                    v-model='notes'
-                    class='form-control'
-                    rows='2'
-                />
             </div>
             <div class='d-flex gap-2'>
                 <button
@@ -165,6 +167,8 @@ const props = defineProps<{
     now: number;
     /** What a due time that is relative to the start is worked out from */
     context?: DueContext;
+    /** Drawn in a wide place: the fields of a task are laid out in columns */
+    wide?: boolean;
 }>();
 const emit = defineEmits<{
     (e: 'toggle'): void;
@@ -223,6 +227,15 @@ function save(): void {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+}
+/* The fields of a task in as many columns as the width holds, with the notes across all of them */
+.edit-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.5rem;
+}
+.edit-notes {
+    grid-column: 1 / -1;
 }
 .task-late {
     border-color: rgba(var(--tblr-danger-rgb), 0.5) !important;
