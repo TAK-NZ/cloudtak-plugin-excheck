@@ -4,9 +4,12 @@ import type { PluginAPI, PluginInstance } from '@tak-ps/cloudtak';
 import { IconChecklist } from '@tabler/icons-vue';
 import ChecklistsPage from './lib/ChecklistsPage.vue';
 import ChecklistPage from './lib/ChecklistPage.vue';
+import TemplateEditorPage from './lib/TemplateEditorPage.vue';
 import ExCheckRelay from './lib/relay.ts';
 import { host } from './lib/host.ts';
-import { LIST_PATH, LIST_ROUTE, MENU_KEY, VIEW_PATH, VIEW_ROUTE } from './lib/constants.ts';
+import {
+    EDIT_TEMPLATE_PATH, EDIT_TEMPLATE_ROUTE, LIST_PATH, LIST_ROUTE, MENU_KEY, NEW_TEMPLATE_PATH, NEW_TEMPLATE_ROUTE, VIEW_PATH, VIEW_ROUTE,
+} from './lib/constants.ts';
 
 /**
  * ExCheck execution checklists: a menu entry with the checklists and templates of the user's channels, and a
@@ -37,6 +40,17 @@ export default class ExCheckPlugin implements PluginInstance {
             component: { render: () => h(ChecklistsPage, { api: this.api, relay: this.relay }) },
         }, 'home-menu');
 
+        // The template routes are longer than the checklist one, so a template is never taken for a checklist UID
+        this.api.routes.add({
+            path: NEW_TEMPLATE_PATH,
+            name: NEW_TEMPLATE_ROUTE,
+            component: { render: () => h(TemplateEditorPage, { relay: this.relay }) },
+        }, 'home-menu');
+        this.api.routes.add({
+            path: EDIT_TEMPLATE_PATH,
+            name: EDIT_TEMPLATE_ROUTE,
+            component: { render: () => h(TemplateEditorPage, { relay: this.relay }) },
+        }, 'home-menu');
         this.api.routes.add({
             path: VIEW_PATH,
             name: VIEW_ROUTE,
@@ -64,7 +78,7 @@ export default class ExCheckPlugin implements PluginInstance {
             // Already removed
         }
 
-        for (const name of [VIEW_ROUTE, LIST_ROUTE]) {
+        for (const name of [VIEW_ROUTE, EDIT_TEMPLATE_ROUTE, NEW_TEMPLATE_ROUTE, LIST_ROUTE]) {
             try {
                 this.api.router.removeRoute(name);
             } catch {

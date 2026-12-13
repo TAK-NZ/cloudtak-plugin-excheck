@@ -12,6 +12,15 @@
                 />
             </TablerIconButton>
             <TablerIconButton
+                title='New Template'
+                @click='newTemplate'
+            >
+                <IconFilePlus
+                    :size='32'
+                    stroke='1'
+                />
+            </TablerIconButton>
+            <TablerIconButton
                 title='Upload Template'
                 @click='uploading = true'
             >
@@ -145,6 +154,15 @@
                                 >
                                     Start
                                 </button>
+                                <TablerIconButton
+                                    title='Edit Template'
+                                    @click='editTemplate(t.uid)'
+                                >
+                                    <IconPencil
+                                        :size='18'
+                                        stroke='1'
+                                    />
+                                </TablerIconButton>
                                 <TablerDelete
                                     displaytype='icon'
                                     :size='18'
@@ -180,13 +198,13 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { PluginAPI } from '@tak-ps/cloudtak';
 import { TablerAlert, TablerDelete, TablerIconButton, TablerLoading, TablerNone, TablerPillGroup, TablerRefreshButton } from '@tak-ps/vue-tabler';
-import { IconCloudPin, IconPlayerPlay, IconUpload } from '@tabler/icons-vue';
+import { IconCloudPin, IconFilePlus, IconPencil, IconPlayerPlay, IconUpload } from '@tabler/icons-vue';
 import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../../src/components/CloudTAK/util/StandardItem.vue';
 import ProgressBar from './ProgressBar.vue';
 import StartDialog from './StartDialog.vue';
 import UploadDialog from './UploadDialog.vue';
-import { VIEW_ROUTE } from './constants.ts';
+import { EDIT_TEMPLATE_ROUTE, NEW_TEMPLATE_ROUTE, VIEW_ROUTE } from './constants.ts';
 import { when } from './model.ts';
 import type ExCheckRelay from './relay.ts';
 import type { ChecklistDetails, ChecklistProgress, DataSyncChoice, TemplateListItem } from './types.ts';
@@ -261,6 +279,14 @@ async function refresh(): Promise<void> {
 
 function open(uid: string): void {
     void router.push({ name: VIEW_ROUTE, params: { uid } });
+}
+
+function newTemplate(): void {
+    void router.push({ name: NEW_TEMPLATE_ROUTE });
+}
+
+function editTemplate(uid: string): void {
+    void router.push({ name: EDIT_TEMPLATE_ROUTE, params: { uid } });
 }
 
 function startFor(uid: string): void {

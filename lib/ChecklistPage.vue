@@ -12,15 +12,6 @@
                     <div class='col-12'>
                         <div
                             class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
-                            @click='adding = true'
-                        >
-                            <IconPlus
-                                :size='32'
-                                stroke='1'
-                            /><span class='mx-2'>Add a Task</span>
-                        </div>
-                        <div
-                            class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
                             @click='linking = true'
                         >
                             <IconCloudPin
@@ -203,14 +194,6 @@
             </div>
         </template>
     </MenuTemplate>
-    <AddTaskDialog
-        v-if='adding && checklist'
-        :relay='relay'
-        :checklist='checklist'
-        :columns='checklist.columns'
-        @close='adding = false'
-        @added='added'
-    />
     <LinkDialog
         v-if='linking && checklist'
         :relay='relay'
@@ -243,12 +226,11 @@ import { useRoute, useRouter } from 'vue-router';
 import type { PluginAPI } from '@tak-ps/cloudtak';
 import { TablerAlert, TablerDropdown, TablerIconButton, TablerLoading, TablerNone, TablerPillGroup, TablerRefreshButton } from '@tak-ps/vue-tabler';
 import {
-    IconAccessPoint, IconCloudPin, IconDotsVertical, IconDownload, IconFile, IconPlus, IconTemplate, IconTrash,
+    IconAccessPoint, IconCloudPin, IconDotsVertical, IconDownload, IconFile, IconTemplate, IconTrash,
 } from '@tabler/icons-vue';
 import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
 import ProgressBar from './ProgressBar.vue';
 import TaskCard from './TaskCard.vue';
-import AddTaskDialog from './AddTaskDialog.vue';
 import LinkDialog from './LinkDialog.vue';
 import SaveTemplateDialog from './SaveTemplateDialog.vue';
 import StopDialog from './StopDialog.vue';
@@ -283,7 +265,6 @@ const now = ref(Date.now());
 const missions = ref<DataSyncChoice[]>([]);
 const callsign = ref('CloudTAK User');
 
-const adding = ref(false);
 const linking = ref(false);
 const savingTemplate = ref(false);
 const stopping = ref(false);
@@ -386,20 +367,6 @@ async function toggle(task: ChecklistTask): Promise<void> {
 
 async function saveChange(task: ChecklistTask, edit: { notes: string; values: string[] }): Promise<void> {
     await change(task, withValues(withNotes(task, edit.notes), edit.values));
-}
-
-/**
- * A task that was added is read back. The TAK Server answers that it saved the task, so a task that is still not in the
- * checklist after a moment is shown as a warning, not left to look as if it was never added
- */
-async function added(taskUid: string): Promise<void> {
-    adding.value = false;
-    for (let attempt = 0; attempt < 3; attempt++) {
-        await load(true);
-        if (checklist.value?.tasks.some(task => task.uid === taskUid)) return;
-        await new Promise(resolve => setTimeout(resolve, 1500));
-    }
-    notice.value = 'The TAK Server saved the new task but does not list it in the checklist.';
 }
 
 function templateSaved(): void {

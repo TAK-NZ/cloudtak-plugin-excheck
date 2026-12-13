@@ -1,0 +1,192 @@
+import { describe, expect, it } from 'vitest';
+import {
+    MAX_COLUMNS, addColumn, addRow, blankDraft, draftFromTemplate, exampleOf, moveColumn, moveItem, moveRow, problems,
+    removeColumn, removeRow, templateFromDraft,
+} from '../lib/editor.ts';
+import type { Draft } from '../lib/editor.ts';
+import { checklist } from './fixtures.ts';
+
+/** A draft that can be saved: two columns, a phase and two tasks */
+function ready(): Draft {
+    const draft = blankDraft();
+    draft.name = 'Cordon';
+    draft.rows[1].values = ['Close the bridge', 'Police', '00:15'];
+    return draft;
+}
+
+describe('blankDraft', () => {
+    it('has the usual columns, a phase and an empty task', () => {
+        const draft = blankDraft();
+        expect(draft.columns.map(c => [c.name, c.type, c.editable])).toEqual([['Task', 'ShortString', false], ['Owner', 'ShortString', true], ['Due', 'RelativeTime', false]]);
+        expect(draft.rows.map(r => r.heading)).toEqual([true, false]);
+        expect(draft.rows[0].values).toEqual(['Phase 1', '', '']);
+        expect(draft.rows[1].values).toEqual(['', '', '']);
+    });
+
+    it('is not ready to save until it has a name and a task', () => {
+        expect(problems(blankDraft())).toEqual(['The template needs a name.', 'Row 2 needs text in Task.']);
+        expect(problems(ready())).toEqual([]);
+    });
+});
+
+describe('a template and its draft', () => {
+    it('keeps the columns, the order, the headings and the due times when a template is opened and saved again', () => {
+        const source = checklist();
+        source.tasks[2].dueRelativeTime = 'T+00:30';
+        source.tasks.reverse();
+
+        const saved = templateFromDraft(draftFromTemplate(source));
+
+        expect(saved.columns).toEqual(source.columns);
+        expect(saved.tasks.map(t => t.values[0])).toEqual(['Phase 1', 'Close the bridge', 'Door-knock zone A', 'Phase 2', 'Register residents', 'Open the welfare centre', 'Hand over']);
+        expect(saved.tasks.map(t => t.number)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+        expect(saved.tasks.map(t => t.lineBreak)).toEqual([true, false, false, true, false, false, false]);
+        expect(saved.tasks[2].dueRelativeTime).toBe('T+00:30');
+        expect(saved.details).toMatchObject({ uid: '', name: 'Waimakariri cordon', templateName: 'Waimakariri cordon', startTime: '', missions: [] });
+    });
+
+    it('writes no status, notes or who completed a task', () => {
+        for (const task of templateFromDraft(draftFromTemplate(checklist())).tasks) {
+            for (const key of ['status', 'completeBy', 'completeDTG', 'notes', 'dueDTG', 'customStatus']) expect(key in task).toBe(false);
+            expect(task.uid).toBe('');
+        }
+    });
+
+    it('writes a phase as its text in the first column and blanks after it', () => {
+        const phase = templateFromDraft(draftFromTemplate(checklist())).tasks[0];
+        expect(phase).toMatchObject({ lineBreak: true, lineBreakText: 'Phase 1', values: ['Phase 1', '', ''] });
+    });
+
+    it('takes the text of a phase from its own field when the values are blank', () => {
+        const source = checklist();
+        source.tasks[0].values = ['', '', ''];
+        expect(draftFromTemplate(source).rows[0].values[0]).toBe('Phase 1');
+    });
+
+    it('trims what was typed, and drops blank choices and the choices of a column that is not a list', () => {
+        const draft = ready();
+        draft.name = '  Cordon  ';
+        draft.description = ' A cordon ';
+        draft.rows[1].values = ['  Close the bridge ', ' Police', ''];
+        draft.columns[1].type = 'List';
+        draft.columns[1].items = [' Police ', '', 'NZTA'];
+        draft.columns[2].items = ['left over'];
+
+        const saved = templateFromDraft(draft);
+
+        expect(saved.details).toMatchObject({ name: 'Cordon', description: 'A cordon' });
+        expect(saved.tasks[1].values).toEqual(['Close the bridge', 'Police', '']);
+        expect(saved.columns[1].items).toEqual(['Police', 'NZTA']);
+        expect(saved.columns[2].items).toEqual([]);
+    });
+
+    it('does not share a list with the template it was made from', () => {
+        const source = checklist();
+        const draft = draftFromTemplate(source);
+        draft.columns[1].items.push('new');
+        expect(source.columns[1].items).toEqual(['Police', 'NZTA', 'IC']);
+    });
+});
+
+describe('problems', () => {
+    it('names each one', () => {
+        const draft = ready();
+        draft.name = ' ';
+        draft.columns[1].name = '';
+        draft.columns[2].name = 'task';
+        draft.columns[2].type = 'List';
+        draft.rows[0].values[0] = '';
+        draft.rows[1].values[0] = '';
+
+        expect(problems(draft)).toEqual([
+            'The template needs a name.',
+            'Column 2 needs a name.',
+            'There are two columns called task.',
+            'The list column task needs at least one choice.',
+            'Phase 1 of the list needs a name.',
+            'Row 2 needs text in Task.',
+        ]);
+    });
+
+    it('wants a task, not only phases', () => {
+        const draft = ready();
+        draft.rows = [draft.rows[0]];
+        expect(problems(draft)).toContain('The template needs at least one task.');
+    });
+
+    it('refuses a value that is too long', () => {
+        const draft = ready();
+        draft.rows[1].values[1] = 'x'.repeat(5001);
+        expect(problems(draft)).toEqual(['Row 2 has a value that is too long.']);
+    });
+});
+
+describe('rows', () => {
+    it('adds a task or a phase after a row, or at the end', () => {
+        const draft = ready();
+        const after = addRow(draft, false, 0);
+        expect(after.rows.map(r => r.heading)).toEqual([true, false, false]);
+        expect(after.rows[1].values).toEqual(['', '', '']);
+        expect(after.rows[2].values[0]).toBe('Close the bridge');
+
+        const end = addRow(draft, true);
+        expect(end.rows.map(r => r.heading)).toEqual([true, false, true]);
+        expect(draft.rows).toHaveLength(2);
+    });
+
+    it('moves a row up or down, and not off either end', () => {
+        const draft = ready();
+        expect(moveRow(draft, 1, -1).rows.map(r => r.heading)).toEqual([false, true]);
+        expect(moveRow(draft, 0, -1)).toEqual(draft);
+        expect(moveRow(draft, 1, 1)).toEqual(draft);
+    });
+
+    it('removes a row', () => {
+        expect(removeRow(ready(), 0).rows.map(r => r.values[0])).toEqual(['Close the bridge']);
+    });
+});
+
+describe('columns', () => {
+    it('adds a column with a name that is free, and a blank value in every row', () => {
+        const draft = ready();
+        draft.columns[1].name = 'Column 4';
+        const next = addColumn(draft);
+        expect(next.columns[3].name).toBe('Column 5');
+        expect(next.rows.every(r => r.values.length === 4)).toBe(true);
+    });
+
+    it('stops at the most columns a template may have', () => {
+        let draft = ready();
+        for (let i = 0; i < MAX_COLUMNS + 5; i++) draft = addColumn(draft);
+        expect(draft.columns).toHaveLength(MAX_COLUMNS);
+    });
+
+    it('removes a column and its values, but never the first', () => {
+        const next = removeColumn(ready(), 1);
+        expect(next.columns.map(c => c.name)).toEqual(['Task', 'Due']);
+        expect(next.rows[1].values).toEqual(['Close the bridge', '00:15']);
+        expect(removeColumn(ready(), 0).columns).toHaveLength(3);
+    });
+
+    it('moves a column with its values, but not the first or onto the first', () => {
+        const next = moveColumn(ready(), 2, -1);
+        expect(next.columns.map(c => c.name)).toEqual(['Task', 'Due', 'Owner']);
+        expect(next.rows[1].values).toEqual(['Close the bridge', '00:15', 'Police']);
+        expect(moveColumn(ready(), 1, -1).columns.map(c => c.name)).toEqual(['Task', 'Owner', 'Due']);
+        expect(moveColumn(ready(), 0, 1).columns.map(c => c.name)).toEqual(['Task', 'Owner', 'Due']);
+        expect(moveColumn(ready(), 2, 1).columns.map(c => c.name)).toEqual(['Task', 'Owner', 'Due']);
+    });
+});
+
+describe('helpers', () => {
+    it('moves an item of a list', () => {
+        expect(moveItem([1, 2, 3], 0, 1)).toEqual([2, 1, 3]);
+        expect(moveItem([1, 2, 3], 2, 1)).toEqual([1, 2, 3]);
+        expect(moveItem([1, 2, 3], 5, -1)).toEqual([1, 2, 3]);
+    });
+
+    it('takes an example of a column from a task that has a value', () => {
+        expect(exampleOf(ready(), 2)).toBe('00:15');
+        expect(exampleOf(blankDraft(), 2)).toBe('');
+    });
+});

@@ -154,19 +154,6 @@ export function taskSignature(task: ChecklistTask): string {
     ]);
 }
 
-/** A new task at the end of the checklist, with a value for each column */
-export function newTask(checklist: Checklist, values: string[], uid: string = crypto.randomUUID()): ChecklistTask {
-    const number = checklist.tasks.reduce((max, task) => Math.max(max, task.number), -1) + 1;
-    return {
-        uid,
-        number,
-        lineBreak: false,
-        bgColor: '',
-        values: checklist.columns.map((_, i) => values[i] ?? ''),
-        status: 'Pending',
-    };
-}
-
 /**
  * A template from a checklist that is running: the same columns and tasks, without who did what and when.
  * Due times relative to the start stay, absolute ones are dropped

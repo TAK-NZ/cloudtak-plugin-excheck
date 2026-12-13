@@ -9,8 +9,8 @@ CloudTAK plugin for ExCheck execution checklists. It lists the checklists and te
 * **Saving is careful.** The TAK Server keeps the whole task as sent and the last write wins. Before it saves, the plugin reads the task and sends nothing if someone else changed it since it was loaded. It shows the task as it is now and says so.
 * **Start** a checklist from a template, with a name and a description, and optionally in a Data Sync you are subscribed to.
 * **Data Sync** (in the menu of a checklist): link the checklist to a Data Sync, which then lists it and tells its subscribers when a task changes, or unlink it. A checklist is linked to one Data Sync at a time, so linking it to another moves it.
-* **Add a task** to a running checklist.
 * **Save as template** makes a template from a running checklist, without who did what, notes or absolute due times.
+* **Template editor** (the New Template button, or Edit on a template): name and describe the template, add, rename, retype, reorder and remove columns (a list column has its choices), and add, move and delete tasks and phases. It saves a new template, and when it edits one it can replace the original. A checklist that is running keeps the tasks it started with, so tasks and phases are added in a template, not in a running checklist: the TAK Server stores a task added to a running checklist but does not list it.
 * **Upload a template** from a CSV file. Row 1 holds the column names and row 2 the format of each column (`type=ShortString|width=300|editable=false`). Every row after that is a task, and a task row that starts with `break=true` is a heading. A column named Notes becomes the task's notes. A sample, a cordon and evacuation checklist with three phases, is in [docs/samples/cordon-and-evacuation.csv](docs/samples/cordon-and-evacuation.csv).
 * **Download** a record of a checklist as CSV (every column, then status, who completed it, when, the due time and the notes), or a template CSV that can be uploaded again.
 * **Stop** a checklist. The TAK Server deletes the checklist and its tasks and keeps no archive, so the dialog offers the record first.
@@ -19,7 +19,6 @@ CloudTAK plugin for ExCheck execution checklists. It lists the checklists and te
 
 * Updates pushed by the TAK Server. It reads the checklist on a timer.
 * A tab on the page of a Data Sync, and the link between an Event Board Event and its checklists. Both need extension points in the app.
-* A table editor for templates.
 
 The plan is in TAK-NZ/CloudTAK#319.
 

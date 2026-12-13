@@ -1,0 +1,223 @@
+import type { Checklist, ChecklistColumn, ChecklistTask, ColumnType } from './types.ts';
+
+/**
+ * A template being edited: plain data with no server details, and operations that return a new draft so the page can
+ * simply replace what it holds. Rows are tasks and phase headings in the order of the checklist.
+ */
+
+export const MAX_COLUMNS = 50;
+export const MAX_TASKS = 2000;
+export const MAX_VALUE = 5000;
+
+export const COLUMN_TYPES: Array<{ value: ColumnType; label: string }> = [
+    { value: 'ShortString', label: 'Text' },
+    { value: 'LongString', label: 'Long text' },
+    { value: 'Integer', label: 'Number' },
+    { value: 'ActualTime', label: 'Date and time' },
+    { value: 'RelativeTime', label: 'Time after the start' },
+    { value: 'List', label: 'Choice from a list' },
+];
+
+export interface DraftColumn {
+    key: string;
+    name: string;
+    type: ColumnType;
+    width: number;
+    bgColor: string;
+    textColor: string;
+    /** Users can change the value while the checklist is running */
+    editable: boolean;
+    /** The choices of a List column */
+    items: string[];
+}
+
+export interface DraftRow {
+    key: string;
+    /** A phase heading: its text is the first value */
+    heading: boolean;
+    values: string[];
+    bgColor: string;
+    /** Kept as the template had it, the editor does not change it */
+    dueRelativeTime?: string;
+}
+
+export interface Draft {
+    name: string;
+    description: string;
+    columns: DraftColumn[];
+    rows: DraftRow[];
+}
+
+function key(): string {
+    return crypto.randomUUID();
+}
+
+function column(name: string, type: ColumnType, width: number, editable: boolean): DraftColumn {
+    return { key: key(), name, type, width, bgColor: '', textColor: '', editable, items: [] };
+}
+
+function row(heading: boolean, columns: number): DraftRow {
+    return { key: key(), heading, values: Array.from({ length: columns }, () => ''), bgColor: '' };
+}
+
+/** A new template: the usual three columns, a phase and an empty task */
+export function blankDraft(): Draft {
+    const columns = [column('Task', 'ShortString', 300, false), column('Owner', 'ShortString', 120, true), column('Due', 'RelativeTime', 80, false)];
+    const heading = row(true, columns.length);
+    heading.values[0] = 'Phase 1';
+    return { name: '', description: '', columns, rows: [heading, row(false, columns.length)] };
+}
+
+export function draftFromTemplate(template: Checklist): Draft {
+    const columns = template.columns.map(c => ({ ...c, key: key(), items: [...c.items] }));
+    const rows = [...template.tasks].sort((a, b) => a.number - b.number).map((task) => {
+        const out: DraftRow = {
+            key: key(),
+            heading: task.lineBreak,
+            values: columns.map((_, i) => task.values[i] ?? ''),
+            bgColor: task.bgColor,
+        };
+        if (task.lineBreak && !out.values[0]) out.values[0] = task.lineBreakText ?? '';
+        if (task.dueRelativeTime !== undefined) out.dueRelativeTime = task.dueRelativeTime;
+        return out;
+    });
+    return { name: template.details.name, description: template.details.description, columns, rows };
+}
+
+/** The template as the relay takes it: no UIDs, which the TAK Server gives, and tasks numbered in order */
+export function templateFromDraft(draft: Draft): Checklist {
+    const name = draft.name.trim();
+    const columns: ChecklistColumn[] = draft.columns.map(c => ({
+        name: c.name.trim(),
+        type: c.type,
+        width: c.width,
+        bgColor: c.bgColor,
+        textColor: c.textColor,
+        editable: c.editable,
+        items: c.type === 'List' ? c.items.map(i => i.trim()).filter(Boolean) : [],
+    }));
+
+    const tasks: ChecklistTask[] = draft.rows.map((r, number) => {
+        const values = columns.map((_, i) => (r.values[i] ?? '').trim());
+        const task: ChecklistTask = { uid: '', number, lineBreak: r.heading, bgColor: r.bgColor, values };
+        if (r.heading) {
+            task.values = columns.map((_, i) => i === 0 ? values[0] : '');
+            task.lineBreakText = values[0];
+        }
+        if (r.dueRelativeTime !== undefined) task.dueRelativeTime = r.dueRelativeTime;
+        return task;
+    });
+
+    return {
+        details: {
+            uid: '',
+            name,
+            description: draft.description.trim(),
+            startTime: '',
+            templateName: name,
+            creatorUid: '',
+            creatorCallsign: '',
+            missions: [],
+        },
+        columns,
+        tasks,
+    };
+}
+
+/** What stops a draft from being saved, in the words for the user. Empty when it can be saved */
+export function problems(draft: Draft): string[] {
+    const out: string[] = [];
+
+    if (!draft.name.trim()) out.push('The template needs a name.');
+    if (draft.columns.length === 0) out.push('The template needs at least one column.');
+    if (draft.columns.length > MAX_COLUMNS) out.push(`A template has at most ${MAX_COLUMNS} columns.`);
+
+    const seen = new Set<string>();
+    draft.columns.forEach((c, i) => {
+        const name = c.name.trim();
+        if (!name) out.push(`Column ${i + 1} needs a name.`);
+        else if (seen.has(name.toLowerCase())) out.push(`There are two columns called ${name}.`);
+        seen.add(name.toLowerCase());
+        if (c.type === 'List' && c.items.map(item => item.trim()).filter(Boolean).length === 0) out.push(`The list column ${name || i + 1} needs at least one choice.`);
+    });
+
+    const tasks = draft.rows.filter(r => !r.heading);
+    if (tasks.length === 0) out.push('The template needs at least one task.');
+    if (draft.rows.length > MAX_TASKS) out.push(`A template has at most ${MAX_TASKS} tasks and phases.`);
+
+    draft.rows.forEach((r, i) => {
+        if (!(r.values[0] ?? '').trim()) out.push(r.heading ? `Phase ${i + 1} of the list needs a name.` : `Row ${i + 1} needs text in ${draft.columns[0]?.name || 'the first column'}.`);
+        if (r.values.some(v => v.length > MAX_VALUE)) out.push(`Row ${i + 1} has a value that is too long.`);
+    });
+
+    return out;
+}
+
+/** The list with the item at `index` one place earlier (-1) or later (1). The same list when it cannot move */
+export function moveItem<T>(list: T[], index: number, delta: -1 | 1): T[] {
+    const to = index + delta;
+    if (index < 0 || index >= list.length || to < 0 || to >= list.length) return list;
+    const next = [...list];
+    [next[index], next[to]] = [next[to], next[index]];
+    return next;
+}
+
+export function addColumn(draft: Draft): Draft {
+    if (draft.columns.length >= MAX_COLUMNS) return draft;
+    let n = draft.columns.length + 1;
+    const taken = new Set(draft.columns.map(c => c.name.toLowerCase()));
+    while (taken.has(`column ${n}`)) n++;
+    return {
+        ...draft,
+        columns: [...draft.columns, column(`Column ${n}`, 'ShortString', 120, true)],
+        rows: draft.rows.map(r => ({ ...r, values: [...r.values, ''] })),
+    };
+}
+
+/** The first column holds the text of a task, so it cannot be removed */
+export function removeColumn(draft: Draft, index: number): Draft {
+    if (index <= 0 || index >= draft.columns.length) return draft;
+    return {
+        ...draft,
+        columns: draft.columns.filter((_, i) => i !== index),
+        rows: draft.rows.map(r => ({ ...r, values: r.values.filter((_, i) => i !== index) })),
+    };
+}
+
+/** Move a column, and the values of every row with it. The first column does not move, nor does another take its place */
+export function moveColumn(draft: Draft, index: number, delta: -1 | 1): Draft {
+    const to = index + delta;
+    if (index <= 0 || to <= 0 || to >= draft.columns.length) return draft;
+    return {
+        ...draft,
+        columns: moveItem(draft.columns, index, delta),
+        rows: draft.rows.map(r => ({ ...r, values: moveItem(r.values, index, delta) })),
+    };
+}
+
+/** A new task or phase after the row at `after`, at the end when there is none */
+export function addRow(draft: Draft, heading: boolean, after?: number): Draft {
+    if (draft.rows.length >= MAX_TASKS) return draft;
+    const at = after === undefined || after < 0 || after >= draft.rows.length ? draft.rows.length : after + 1;
+    const rows = [...draft.rows];
+    rows.splice(at, 0, row(heading, draft.columns.length));
+    return { ...draft, rows };
+}
+
+export function removeRow(draft: Draft, index: number): Draft {
+    return { ...draft, rows: draft.rows.filter((_, i) => i !== index) };
+}
+
+export function moveRow(draft: Draft, index: number, delta: -1 | 1): Draft {
+    return { ...draft, rows: moveItem(draft.rows, index, delta) };
+}
+
+/** An example value of a column from the rows that have one, to show how it is written */
+export function exampleOf(draft: Draft, column: number): string {
+    for (const r of draft.rows) {
+        if (r.heading) continue;
+        const value = (r.values[column] ?? '').trim();
+        if (value) return value;
+    }
+    return '';
+}

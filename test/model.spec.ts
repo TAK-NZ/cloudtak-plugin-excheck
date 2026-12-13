@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    clock, completeTask, filterCounts, headingText, isDone, isOverdue, newTask, progressOf, reopenTask, sections,
+    clock, completeTask, filterCounts, headingText, isDone, isOverdue, progressOf, reopenTask, sections,
     taskDetails, taskSignature, taskTitle, toTemplate, withNotes, withValues,
 } from '../lib/model.ts';
 import { checklist, task } from './fixtures.ts';
@@ -133,14 +133,7 @@ describe('changing a task', () => {
     });
 });
 
-describe('new tasks and templates', () => {
-    it('adds a task at the end with a value for each column', () => {
-        const list = checklist();
-        const added = newTask(list, ['Check the radios'], 'new-uid');
-        expect(added).toMatchObject({ uid: 'new-uid', number: 7, lineBreak: false, status: 'Pending' });
-        expect(added.values).toEqual(['Check the radios', '', '']);
-    });
-
+describe('templates', () => {
     it('makes a template without who did what, notes or absolute due times', () => {
         const list = checklist();
         list.tasks[1].notes = 'a note';
