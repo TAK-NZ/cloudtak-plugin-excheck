@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    clock, completeTask, filterCounts, headingText, isDone, isOverdue, progressOf, reopenTask, sections,
+    clock, completeTask, dueAt, dueContext, dueLabel, filterCounts, headingText, isDone, isOverdue, parseOffset, progressOf, reopenTask, sections, span,
     taskDetails, taskSignature, taskTitle, toTemplate, withNotes, withValues,
 } from '../lib/model.ts';
 import { checklist, task } from './fixtures.ts';
@@ -160,5 +160,60 @@ describe('clock', () => {
         expect(clock(undefined)).toBe('');
         expect(clock('soon')).toBe('');
         expect(clock('2026-12-12T09:52:00.000Z')).toMatch(/\d/);
+    });
+});
+
+describe('a time after the start', () => {
+    it('reads hours and minutes, with or without T+ and seconds, and minutes or hours with a unit', () => {
+        const minutes = (n: number) => n * 60000;
+        expect(parseOffset('00:30')).toBe(minutes(30));
+        expect(parseOffset('T+00:15')).toBe(minutes(15));
+        expect(parseOffset('+1:05')).toBe(minutes(65));
+        expect(parseOffset(' 01:30:15 ')).toBe(minutes(90) + 15000);
+        expect(parseOffset('30m')).toBe(minutes(30));
+        expect(parseOffset('2h')).toBe(minutes(120));
+        expect(parseOffset('1h30m')).toBe(minutes(90));
+        expect(parseOffset('1 h 30 min')).toBe(minutes(90));
+    });
+    it('reads nothing else, and nothing before the start', () => {
+        for (const value of ['', ' ', 'soon', 'T-00:30', '-00:30', '00:75', '10:00 AM', 'm', 'h', undefined]) {
+            expect(parseOffset(value as string)).toBeUndefined();
+        }
+    });
+    it('is the due time of a task, from the start of the checklist', () => {
+        const list = checklist();
+        const context = dueContext(list);
+        const start = Date.parse(list.details.startTime);
+        expect(dueAt(task({ uid: 'x', number: 0, values: ['A', 'IC', 'T+00:45'] }), context)).toBe(start + 45 * 60000);
+        // An absolute due time wins, and nothing is worked out without the checklist
+        expect(dueAt(task({ uid: 'x', number: 0, values: ['A', 'IC', 'T+00:45'], dueDTG: '2026-12-12T12:00:00.000Z' }), context)).toBe(Date.parse('2026-12-12T12:00:00.000Z'));
+        expect(dueAt(task({ uid: 'x', number: 0, values: ['A', 'IC', 'T+00:45'] }))).toBeUndefined();
+        expect(dueAt(task({ uid: 'x', number: 0, values: ['A', 'IC', 'later'] }), context)).toBeUndefined();
+        expect(dueAt(task({ uid: 'x', number: 0, values: ['A', 'IC', 'T+00:45'] }), { ...context, startTime: '' })).toBeUndefined();
+    });
+    it('makes a task overdue once its time after the start has passed', () => {
+        const list = checklist();
+        list.tasks = [task({ uid: 'x', number: 0, values: ['A', 'IC', '00:30'] })];
+        expect(progressOf(list, Date.parse('2026-12-12T10:09:00.000Z')).overdue).toBe(0);
+        expect(progressOf(list, Date.parse('2026-12-12T10:11:00.000Z')).overdue).toBe(1);
+        expect(filterCounts(list, Date.parse('2026-12-12T10:11:00.000Z')).overdue).toBe(1);
+        const done = completeTask(list.tasks[0], 'SAM', new Date('2026-12-12T10:11:00.000Z'), dueContext(list));
+        expect(done.status).toBe('Complete (late)');
+    });
+    it('is not shown as a value of the task when it is shown as when the task is due', () => {
+        const list = checklist();
+        expect(taskDetails(list.tasks[1], list.columns)).toEqual([{ name: 'Owner', value: 'Police' }]);
+        expect(taskDetails(task({ uid: 'x', number: 0, values: ['A', 'IC', 'later'] }), list.columns)).toEqual([
+            { name: 'Owner', value: 'IC' }, { name: 'Due', value: 'later' },
+        ]);
+    });
+    it('says how long until a task is due, or how long ago it was', () => {
+        const at = Date.parse('2026-12-12T10:40:00.000Z');
+        expect(dueLabel(at, at - 12 * 60000, false)).toMatch(/^due .+, in 12 min$/);
+        expect(dueLabel(at, at + 3 * 60000, false)).toMatch(/^due .+, 3 min ago$/);
+        expect(dueLabel(at, at - 12 * 60000, true)).toMatch(/^due [^,]+$/);
+        expect(span(20000)).toBe('less than a minute');
+        expect(span(65 * 60000)).toBe('1 h 05 min');
+        expect(span(50 * 3600000)).toBe('2 days');
     });
 });

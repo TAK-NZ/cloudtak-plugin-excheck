@@ -197,6 +197,52 @@ describe('the checklist page', () => {
         expect(w.text()).toContain('2/5');
     });
 
+    it('counts down to a time after the start on the task', async () => {
+        const list = checklist();
+        // Started at 09:40, the task is due 45 minutes after it
+        list.tasks[4].dueDTG = undefined;
+        const w = await mountChecklist(stubRelay(list));
+        expect(card(w, 'Register residents').text()).toMatch(/due .+, 5 min ago/);
+        expect(card(w, 'Register residents').text()).not.toContain('T+00:45');
+        expect(card(w, 'Hand over').text()).toMatch(/due .+, in 1 h 10 min/);
+    });
+    it('keeps a change the TAK Server saved although it answered 404 afterwards, and says so', async () => {
+        const relay = stubRelay();
+        relay.putTask.mockRejectedValue(new RelayError(404, 'The task was not found on the TAK Server'));
+        relay.task.mockImplementation(async (_c: string, uid: string) => {
+            const current = structuredClone(checklist().tasks.find(t => t.uid === uid) as ChecklistTask);
+            if (relay.putTask.mock.calls.length === 0) return current;
+            const sent = relay.putTask.mock.calls[0][1] as ChecklistTask;
+            return { ...current, status: sent.status, completeBy: sent.completeBy, completeDTG: sent.completeDTG };
+        });
+        const w = await mountChecklist(relay);
+        await card(w, 'Register residents').find('button.check').trigger('click');
+        await flushPromises();
+        expect(w.find('[role="status"]').text()).toContain('The change is saved');
+        expect(w.text()).not.toContain('no longer exists');
+        expect(w.text()).toContain('3/5');
+    });
+    it('says the task no longer exists when the TAK Server answers 404 and does not have the change', async () => {
+        const relay = stubRelay();
+        relay.putTask.mockRejectedValue(new RelayError(404, 'The task was not found on the TAK Server'));
+        const w = await mountChecklist(relay);
+        await card(w, 'Register residents').find('button.check').trigger('click');
+        await flushPromises();
+        expect(w.find('[role="status"]').text()).toContain('no longer exists');
+        expect(w.text()).toContain('2/5');
+    });
+    it('opens the Data Sync the checklist is linked to, when the user is subscribed to it', async () => {
+        const w = await mountChecklist(stubRelay());
+        await w.find('button[title="Open the Data Sync Op Kauri"]').trigger('click');
+        expect(nav.push).toHaveBeenCalledWith('/menu/missions/g1');
+    });
+    it('shows a Data Sync the user is not subscribed to as text', async () => {
+        const list = checklist();
+        list.details.missions = ['Elsewhere'];
+        const w = await mountChecklist(stubRelay(list));
+        expect(w.text()).toContain('Elsewhere');
+        expect(w.find('button[title^="Open the Data Sync"]').exists()).toBe(false);
+    });
     it('says the checklist was stopped when the server no longer has it', async () => {
         const relay = stubRelay();
         relay.checklist.mockRejectedValue(new RelayError(404, 'The checklist was not found on the TAK Server'));

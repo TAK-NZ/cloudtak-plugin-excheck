@@ -190,3 +190,15 @@ describe('helpers', () => {
         expect(exampleOf(blankDraft(), 2)).toBe('');
     });
 });
+
+describe('a time after the start in a template', () => {
+    it('is accepted when it can be read, or empty, and refused otherwise', () => {
+        const draft = ready();
+        draft.rows[1].values[2] = '00:30';
+        expect(problems(draft)).toEqual([]);
+        draft.rows[1].values[2] = '';
+        expect(problems(draft)).toEqual([]);
+        draft.rows[1].values[2] = 'soon';
+        expect(problems(draft)).toEqual(['Row 2: Due is a time after the start, written like 00:30 or 1h30m.']);
+    });
+});

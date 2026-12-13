@@ -125,16 +125,12 @@
                                 v-else-if='progress.total > 0 && progress.done === progress.total'
                                 class='badge bg-green-lt'
                             >Complete</span>
-                            <span
+                            <MissionBadge
                                 v-for='mission in checklist.details.missions'
                                 :key='mission'
-                                class='badge bg-blue-lt d-inline-flex align-items-center gap-1'
-                            >
-                                <IconCloudPin
-                                    :size='14'
-                                    stroke='1.5'
-                                />{{ mission }}
-                            </span>
+                                :name='mission'
+                                :guid='guidOf(mission)'
+                            />
                             <span class='small text-secondary'>
                                 Started {{ when(checklist.details.startTime) }} by {{ checklist.details.creatorCallsign }}
                             </span>
@@ -186,6 +182,7 @@
                         :expanded='open === task.uid'
                         :busy='saving.has(task.uid)'
                         :now='now'
+                        :context='dueContext(checklist)'
                         @expand='open = open === task.uid ? "" : task.uid'
                         @toggle='toggle(task)'
                         @save='(edit) => saveChange(task, edit)'
@@ -229,6 +226,7 @@ import {
     IconAccessPoint, IconCloudPin, IconDotsVertical, IconDownload, IconFile, IconTemplate, IconTrash,
 } from '@tabler/icons-vue';
 import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
+import MissionBadge from './MissionBadge.vue';
 import ProgressBar from './ProgressBar.vue';
 import TaskCard from './TaskCard.vue';
 import LinkDialog from './LinkDialog.vue';
@@ -238,7 +236,7 @@ import { LIST_ROUTE, POLL_MS, PUSH_DELAY_MS, TOOL } from './constants.ts';
 import { reportCSV, templateCSV, fileName } from './csv.ts';
 import { saveBlob } from './host.ts';
 import {
-    completeTask, filterCounts, progressOf, reopenTask, sections, taskSignature, withNotes, withValues, when,
+    completeTask, dueContext, filterCounts, progressOf, reopenTask, sections, taskSignature, withNotes, withValues, when,
 } from './model.ts';
 import type { Filter } from './model.ts';
 import { RelayError } from './relay.ts';
@@ -347,6 +345,8 @@ async function change(task: ChecklistTask, next: ChecklistTask): Promise<void> {
         await props.relay.putTask(uid.value, next);
         notice.value = '';
     } catch (err) {
+        if (err instanceof RelayError && err.status === 404 && await savedAnyway(task, next)) return;
+
         replace(task);
         if (err instanceof RelayError && err.status === 404) {
             notice.value = 'That task no longer exists. The checklist was refreshed.';
@@ -361,9 +361,25 @@ async function change(task: ChecklistTask, next: ChecklistTask): Promise<void> {
     }
 }
 
+/**
+ * The TAK Server answers a save of a task with 404 when it could not notify a Data Sync the checklist is linked to, after it
+ * has stored the task. So a 404 is only believed once the task is read again and is not as it was sent
+ */
+async function savedAnyway(task: ChecklistTask, next: ChecklistTask): Promise<boolean> {
+    try {
+        const current = await props.relay.task(uid.value, task.uid);
+        if (taskSignature(current) !== taskSignature(next)) return false;
+        replace(current);
+        notice.value = 'The change is saved, but the TAK Server answered with an error afterwards. A Data Sync linked to this checklist may not show it yet.';
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 async function toggle(task: ChecklistTask): Promise<void> {
     const done = task.status === 'Complete' || task.status === 'Complete (late)';
-    await change(task, done ? reopenTask(task) : completeTask(task, callsign.value));
+    await change(task, done ? reopenTask(task) : completeTask(task, callsign.value, new Date(), checklist.value ? dueContext(checklist.value) : undefined));
 }
 
 async function saveChange(task: ChecklistTask, edit: { notes: string; values: string[] }): Promise<void> {
@@ -381,6 +397,11 @@ function changed(): void {
         if (saving.value.size) changed();
         else void load(true);
     }, PUSH_DELAY_MS);
+}
+
+/** The GUID of a Data Sync the user is subscribed to, by its name */
+function guidOf(name: string): string | undefined {
+    return missions.value.find(mission => mission.name === name)?.guid;
 }
 
 function templateSaved(): void {

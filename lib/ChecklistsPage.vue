@@ -94,16 +94,12 @@
                                         v-else-if='progress[c.uid] && progress[c.uid].overdue'
                                         class='badge bg-red-lt'
                                     >{{ progress[c.uid].overdue }} overdue</span>
-                                    <span
+                                    <MissionBadge
                                         v-for='mission in c.missions'
                                         :key='mission'
-                                        class='badge bg-blue-lt d-inline-flex align-items-center gap-1'
-                                    >
-                                        <IconCloudPin
-                                            :size='14'
-                                            stroke='1.5'
-                                        />{{ mission }}
-                                    </span>
+                                        :name='mission'
+                                        :guid='guidOf(mission)'
+                                    />
                                 </div>
                                 <div class='text-secondary small d-flex flex-wrap align-items-center gap-2'>
                                     <span v-text='c.templateName' />
@@ -198,9 +194,10 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { PluginAPI } from '@tak-ps/cloudtak';
 import { TablerAlert, TablerDelete, TablerIconButton, TablerLoading, TablerNone, TablerPillGroup, TablerRefreshButton } from '@tak-ps/vue-tabler';
-import { IconCloudPin, IconFilePlus, IconPencil, IconPlayerPlay, IconUpload } from '@tabler/icons-vue';
+import { IconFilePlus, IconPencil, IconPlayerPlay, IconUpload } from '@tabler/icons-vue';
 import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../../src/components/CloudTAK/util/StandardItem.vue';
+import MissionBadge from './MissionBadge.vue';
 import ProgressBar from './ProgressBar.vue';
 import StartDialog from './StartDialog.vue';
 import UploadDialog from './UploadDialog.vue';
@@ -302,6 +299,11 @@ function changed(uid: string): void {
 
 function open(uid: string): void {
     void router.push({ name: VIEW_ROUTE, params: { uid } });
+}
+
+/** The GUID of a Data Sync the user is subscribed to, by its name */
+function guidOf(name: string): string | undefined {
+    return missions.value.find(mission => mission.name === name)?.guid;
 }
 
 function newTemplate(): void {

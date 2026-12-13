@@ -244,6 +244,7 @@
                                                 class='form-control'
                                                 type='text'
                                                 :inputmode='c.type === "Integer" ? "numeric" : undefined'
+                                                :placeholder='c.type === "RelativeTime" ? "Time after the start, like 00:30" : undefined'
                                                 maxlength='5000'
                                             >
                                         </label>

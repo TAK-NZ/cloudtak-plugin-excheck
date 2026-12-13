@@ -1,3 +1,4 @@
+import { parseOffset } from './model.ts';
 import type { Checklist, ChecklistColumn, ChecklistTask, ColumnType } from './types.ts';
 
 /**
@@ -148,6 +149,14 @@ export function problems(draft: Draft): string[] {
     draft.rows.forEach((r, i) => {
         if (!(r.values[0] ?? '').trim()) out.push(r.heading ? `Phase ${i + 1} of the list needs a name.` : `Row ${i + 1} needs text in ${draft.columns[0]?.name || 'the first column'}.`);
         if (r.values.some(v => v.length > MAX_VALUE)) out.push(`Row ${i + 1} has a value that is too long.`);
+        if (!r.heading) {
+            draft.columns.forEach((c, ci) => {
+                const value = (r.values[ci] ?? '').trim();
+                if (c.type === 'RelativeTime' && value && parseOffset(value) === undefined) {
+                    out.push(`Row ${i + 1}: ${c.name.trim() || `column ${ci + 1}`} is a time after the start, written like 00:30 or 1h30m.`);
+                }
+            });
+        }
     });
 
     return out;

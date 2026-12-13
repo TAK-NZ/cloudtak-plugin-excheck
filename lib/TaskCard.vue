@@ -49,7 +49,7 @@
                         <span v-if='i > 0'> • </span>{{ detail.name }}: {{ detail.value }}
                     </template>
                     <template v-if='due'>
-                        <span v-if='details.length'> • </span>due {{ due }}
+                        <span v-if='details.length'> • </span>{{ due }}
                     </template>
                 </div>
                 <div
@@ -153,7 +153,8 @@
 <script setup lang='ts'>
 import { computed, ref, watch } from 'vue';
 import { IconCheck, IconCircle, IconNote } from '@tabler/icons-vue';
-import { clock, dueAt, isDone, isOverdue, taskDetails, taskTitle } from './model.ts';
+import { clock, dueAt, dueLabel, isDone, isOverdue, taskDetails, taskTitle } from './model.ts';
+import type { DueContext } from './model.ts';
 import type { ChecklistColumn, ChecklistTask } from './types.ts';
 
 const props = defineProps<{
@@ -162,6 +163,8 @@ const props = defineProps<{
     expanded: boolean;
     busy: boolean;
     now: number;
+    /** What a due time that is relative to the start is worked out from */
+    context?: DueContext;
 }>();
 const emit = defineEmits<{
     (e: 'toggle'): void;
@@ -181,17 +184,17 @@ watch(() => props.task, (next, previous) => {
 });
 
 const done = computed(() => isDone(props.task));
-const overdue = computed(() => isOverdue(props.task, props.now));
+const overdue = computed(() => isOverdue(props.task, props.now, props.context));
 const title = computed(() => taskTitle(props.task));
 const details = computed(() => taskDetails(props.task, props.columns));
 const completedAt = computed(() => clock(props.task.completeDTG));
 const changed = computed(() => notes.value !== (props.task.notes ?? '') || values.value.join('\n') !== props.task.values.join('\n'));
 
 const due = computed(() => {
-    const at = dueAt(props.task);
-    return at === undefined ? (props.task.dueRelativeTime || '') : clock(new Date(at).toISOString());
+    const at = dueAt(props.task, props.context);
+    if (at === undefined) return props.task.dueRelativeTime ? `due ${props.task.dueRelativeTime}` : '';
+    return dueLabel(at, props.now, done.value);
 });
-
 const badge = computed(() => {
     if (overdue.value) return { label: 'Overdue', class: 'bg-red-lt' };
 
