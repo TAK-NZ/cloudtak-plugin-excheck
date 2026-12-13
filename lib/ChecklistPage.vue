@@ -39,15 +39,6 @@
                         </div>
                         <div
                             class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
-                            @click='savingTemplate = true'
-                        >
-                            <IconTemplate
-                                :size='32'
-                                stroke='1'
-                            /><span class='mx-2'>Save as Template</span>
-                        </div>
-                        <div
-                            class='cursor-pointer col-12 cloudtak-hover d-flex align-items-center px-2 py-2'
                             @click='downloadRecord'
                         >
                             <IconDownload
@@ -118,14 +109,6 @@
         @close='editingChannels = false'
         @saved='channelsSaved'
     />
-    <SaveTemplateDialog
-        v-if='savingTemplate && checklist'
-        :relay='relay'
-        :checklist='checklist'
-        :channels='channels'
-        @close='savingTemplate = false'
-        @saved='templateSaved'
-    />
     <StopDialog
         v-if='stopping && checklist'
         :relay='relay'
@@ -142,14 +125,13 @@ import { useRoute, useRouter } from 'vue-router';
 import type { PluginAPI } from '@tak-ps/cloudtak';
 import { TablerDropdown, TablerIconButton, TablerRefreshButton } from '@tak-ps/vue-tabler';
 import {
-    IconCloudPin, IconDotsVertical, IconDownload, IconFile, IconLayoutKanban, IconTemplate, IconTrash, IconUsersGroup,
+    IconCloudPin, IconDotsVertical, IconDownload, IconFile, IconLayoutKanban, IconTrash, IconUsersGroup,
 } from '@tabler/icons-vue';
 import MenuTemplate from '../../../src/components/CloudTAK/util/MenuTemplate.vue';
 import ChannelsDialog from './ChannelsDialog.vue';
 import ChecklistView from './ChecklistView.vue';
 import LinkDialog from './LinkDialog.vue';
 import LinkEventDialog from './LinkEventDialog.vue';
-import SaveTemplateDialog from './SaveTemplateDialog.vue';
 import StopDialog from './StopDialog.vue';
 import { LIST_ROUTE } from './constants.ts';
 import { reportCSV, templateCSV, fileName } from './csv.ts';
@@ -174,7 +156,6 @@ const linkingEvent = ref(false);
 const editingChannels = ref(false);
 /** The channels the user is subscribed to and can write to */
 const channels = ref<string[]>([]);
-const savingTemplate = ref(false);
 const stopping = ref(false);
 
 let unsubscribe: (() => void) | undefined;
@@ -182,11 +163,6 @@ let unsubscribe: (() => void) | undefined;
 function channelsSaved(saved: string[]): void {
     editingChannels.value = false;
     view.value?.setNotice(`Only people in ${saved.join(', ')} see this checklist now.`);
-}
-
-function templateSaved(): void {
-    savingTemplate.value = false;
-    view.value?.setNotice('Saved as a template. It is in the Templates list.');
 }
 
 function stopped(): void {

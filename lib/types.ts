@@ -85,4 +85,6 @@ export interface EventChoice {
     name: string;
     active: boolean;
     metadata: Record<string, unknown>;
+    /** The channels the Event is shared with, by the name that the user knows each by. A channel the user is not in has no name here */
+    channelNames?: string[];
 }

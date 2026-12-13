@@ -59,6 +59,12 @@
                     v-if='error'
                     :err='error'
                 />
+                <TablerPillGroup
+                    v-if='!initial && tab === "active" && active.length'
+                    v-model='scope'
+                    class='mb-3'
+                    :options='scopeOptions'
+                />
                 <template v-if='!initial && tab === "active"'>
                     <TablerNone
                         v-if='!shownActive.length'
@@ -272,7 +278,27 @@ function matchesText(value: Array<string | undefined>): boolean {
 /** Nothing has been read yet */
 const initial = computed(() => loading.value && !active.value.length && !templates.value.length);
 
-const shownActive = computed(() => active.value.filter(c => matchesText([c.name, c.description, c.templateName, c.creatorCallsign, ...c.missions])));
+/** Which checklists the list is of: all of them, the ones with something overdue, or the ones that are on no Event */
+const scope = ref<'all' | 'overdue' | 'unlinked'>('all');
+/** Set once the progress of the checklists has been read, so that the list is put in order once and does not move while it is read */
+const progressReady = ref(false);
+const overdueOf = (uid: string): number => progress.value[uid]?.overdue ?? 0;
+const isUnlinked = (uid: string): boolean => eventsLoaded.value && eventsFor(uid).length === 0;
+const scopeOptions = computed(() => [
+    { value: 'all', label: `All ${active.value.length}` },
+    { value: 'overdue', label: `Overdue ${active.value.filter(c => overdueOf(c.uid) > 0).length}` },
+    ...(eventsLoaded.value ? [{ value: 'unlinked', label: `Not on an Event ${active.value.filter(c => isUnlinked(c.uid)).length}` }] : []),
+]);
+const shownActive = computed(() => {
+    const list = active.value.filter((c) => {
+        if (!matchesText([c.name, c.description, c.templateName, c.creatorCallsign, ...c.missions])) return false;
+        if (scope.value === 'overdue') return overdueOf(c.uid) > 0;
+        if (scope.value === 'unlinked') return isUnlinked(c.uid);
+        return true;
+    });
+    // The checklists with the most overdue tasks first. The rest stay in the order the TAK Server gave them
+    return progressReady.value ? list.map((c, i) => ({ c, i })).sort((a, b) => overdueOf(b.c.uid) - overdueOf(a.c.uid) || a.i - b.i).map(x => x.c) : list;
+});
 const shownTemplates = computed(() => templates.value.filter(t => matchesText([t.name, t.description, t.creator])));
 
 /** Progress of each checklist, a few at a time. A checklist that cannot be read just has no bar */
@@ -315,6 +341,7 @@ async function refresh(): Promise<void> {
         // Not waited for: a list of checklists is useful without the Events, which are read after it
         void loadEvents(gen);
         await loadProgress(list, gen);
+        if (gen === generation) progressReady.value = true;
     } catch (err) {
         if (gen !== generation) return;
         error.value = err instanceof Error ? err : new Error(String(err));

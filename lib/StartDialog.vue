@@ -114,9 +114,15 @@
                     />
                     <div class='small text-secondary mt-1'>
                         Only people in the channels you tick can see this checklist, in CloudTAK, ATAK and WinTAK.
-                        <template v-if='fromTemplate'>
-                            The channels of the template are ticked to begin with.
+                        <template v-if='source'>
+                            The channels of the {{ source }} are ticked to begin with.
                         </template>
+                    </div>
+                    <div
+                        v-if='gap.length'
+                        class='small text-warning mt-1'
+                    >
+                        People in {{ gap.join(", ") }} see the Event {{ eventLabel }}but would not see this checklist.
                     </div>
                     <div
                         v-if='leftOut.length'
@@ -164,6 +170,7 @@
 <script setup lang='ts'>
 import { computed, ref, watch } from 'vue';
 import { TablerAlert, TablerInput, TablerModal } from '@tak-ps/vue-tabler';
+import { channelGap } from './eventLinks.ts';
 import type { DataSyncChoice, EventChoice, TemplateListItem } from './types.ts';
 import ChannelSelect from './ChannelSelect.vue';
 import type ExCheckRelay from './relay.ts';
@@ -184,6 +191,8 @@ const props = defineProps<{
     events?: EventChoice[];
     /** The Event to link to, to begin with */
     initialEvent?: string;
+    /** The channels of the Event the checklist is started for, by name, when the dialog is opened from the Event */
+    eventChannels?: string[];
     callsign: string;
 }>();
 const emit = defineEmits<{
@@ -203,13 +212,28 @@ function channelsOfTemplate(uid: string): string[] {
     return (props.templates.find(t => t.uid === uid)?.channels ?? []).filter(c => props.channels.includes(c));
 }
 const given = (props.initialChannels ?? []).filter(c => props.channels.includes(c));
-const chosen = ref<string[]>(given.length ? given : channelsOfTemplate(template.value));
+const chosen = ref<string[]>(given);
 /** Whether the channels were ticked by the user, whose choice is not changed when the template is */
 const picked = ref(false);
-/** Whether the ticks are those of the template, which the dialog says */
-const fromTemplate = computed(() => !picked.value && !given.length && chosen.value.length > 0 && chosen.value.every(c => channelsOfTemplate(template.value).includes(c)));
+/** The channels of the Event the checklist is for, by name: the Event chosen, or the one the dialog was opened from */
+const eventNames = computed(() => (props.events?.find(e => e.id === eventId.value)?.channelNames ?? props.eventChannels ?? []));
+/** The channels of the Event that the user can choose from, which come before those of the template, as the people who see the Event are who need the checklist */
+const channelsOfEvent = computed(() => eventNames.value.filter(c => props.channels.includes(c)));
+/** Where the ticks come from, which the dialog says: the Event, the template, or the user */
+const source = computed(() => {
+    if (picked.value || given.length || !chosen.value.length) return '';
+    if (channelsOfEvent.value.length && chosen.value.every(c => channelsOfEvent.value.includes(c))) return 'Event';
+    if (chosen.value.every(c => channelsOfTemplate(template.value).includes(c))) return 'template';
+    return '';
+});
+/** Channels of the Event that the checklist would not be in: people in them see the Event and not the checklist */
+const gap = computed(() => channelGap(eventNames.value, chosen.value));
 /** Channels of the template that the user cannot write to */
 const leftOut = computed(() => (props.templates.find(t => t.uid === template.value)?.channels ?? []).filter(c => !props.channels.includes(c)));
+const eventLabel = computed(() => {
+    const event = props.events?.find(e => e.id === eventId.value);
+    return event ? `${event.name} ` : '';
+});
 function pick(next: string[]): void {
     picked.value = true;
     chosen.value = next;
@@ -225,9 +249,13 @@ function templateName(uid: string): string {
 let typed = false;
 watch(template, (uid) => {
     if (!typed) name.value = templateName(uid);
-    // The channels follow the template until the user has chosen their own, and stay as they are for one that has none known
-    const own = channelsOfTemplate(uid);
-    if (!picked.value && own.length) chosen.value = own;
+}, { immediate: true });
+// The channels follow the Event, or the template when there is none, until the user has chosen their own. They stay as they are
+// for a template or an Event that has no channel the user can choose
+watch([template, eventId], () => {
+    if (picked.value || given.length) return;
+    const own = channelsOfEvent.value.length ? channelsOfEvent.value : channelsOfTemplate(template.value);
+    if (own.length) chosen.value = own;
 }, { immediate: true });
 watch(name, (value) => {
     if (value !== templateName(template.value)) typed = true;

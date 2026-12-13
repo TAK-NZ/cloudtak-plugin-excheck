@@ -469,6 +469,47 @@ describe('the Event of a checklist', () => {
         expect(document.body.textContent).toContain('Tick the Events that');
     });
 });
+describe('the order and the scope of the list of checklists', () => {
+    const U1 = '8d2f4c1e-7b0a-4f0e-9a52-0b1c4f6a1111';
+    const U2 = '9e3a5d2f-8c1b-4a1f-8b63-1c2d5a7b2222';
+    const U3 = '0e88de25-8646-45d8-b11e-048ab90dd411';
+    /** Three checklists, in the order the server gives them: none overdue, 3 overdue, 1 overdue. Only the third is on an Event */
+    function three() {
+        const base = checklist().details;
+        const relay = stubRelay();
+        relay.active.mockResolvedValue([{ ...base, uid: U1, name: 'Calm one' }, { ...base, uid: U2, name: 'Worst one' }, { ...base, uid: U3, name: 'Middle one' }]);
+        const overdue: Record<string, number> = { [U1]: 0, [U2]: 3, [U3]: 1 };
+        relay.progress.mockImplementation(async (uid: string) => ({ uid, name: '', total: 5, done: 1, overdue: overdue[uid], read: '2026-12-12T10:00:00.000Z', missions: [] }));
+        relay.events.mockResolvedValue([{ id: 'e1', name: 'Flood', active: true, metadata: { excheck: { checklists: [U3] } } }]);
+        return relay;
+    }
+    const names = (w: VueWrapper) => w.findAll('[data-test="item"]').map(i => i.text().split(/\d/)[0].trim());
+    it('puts the checklists with the most overdue tasks first, and leaves the rest in the order of the server', async () => {
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay: three() } });
+        await flushPromises();
+        expect(names(wrapper)).toEqual(['Worst one', 'Middle one', 'Calm one']);
+    });
+    it('offers the overdue ones and the ones that are on no Event, with how many there are', async () => {
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay: three() } });
+        await flushPromises();
+        const pills = () => wrapper!.findAll('label').map(b => b.text()).filter(t => /^(All|Overdue|Not on an Event) \d/.test(t));
+        expect(pills()).toEqual(['All 3', 'Overdue 2', 'Not on an Event 2']);
+        await wrapper.findAll('label').find(b => b.text() === 'Overdue 2')?.trigger('click');
+        expect(names(wrapper)).toEqual(['Worst one', 'Middle one']);
+        await wrapper.findAll('label').find(b => b.text() === 'Not on an Event 2')?.trigger('click');
+        expect(names(wrapper)).toEqual(['Worst one', 'Calm one']);
+    });
+    it('does not offer the ones that are on no Event when the Events could not be read, and keeps the text filter working with a scope', async () => {
+        const relay = three();
+        relay.events.mockRejectedValue(new Error('Gateway'));
+        wrapper = mount(ChecklistsPage, { props: { api: stubApi(), relay } });
+        await flushPromises();
+        expect(wrapper.findAll('label').some(b => b.text().startsWith('Not on an Event'))).toBe(false);
+        await wrapper.findAll('label').find(b => b.text() === 'Overdue 2')?.trigger('click');
+        await wrapper.find('input[type="search"]').setValue('middle');
+        expect(names(wrapper)).toEqual(['Middle one']);
+    });
+});
 describe('the checklists page', () => {
     it('lists the active checklists with progress and opens one', async () => {
         const relay = stubRelay();

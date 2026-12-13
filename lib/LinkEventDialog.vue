@@ -60,6 +60,10 @@
                             class='form-check-label'
                             v-text='event.name'
                         />
+                        <span
+                            v-if='gapOf(event).length'
+                            class='small text-warning ms-2'
+                        >People in {{ gapOf(event).join(", ") }} see this Event but would not see the checklist</span>
                     </label>
                     <div
                         v-if='!shown.length'
@@ -83,7 +87,7 @@
 <script setup lang='ts'>
 import { computed, onMounted, ref } from 'vue';
 import { TablerAlert, TablerLoading, TablerModal } from '@tak-ps/vue-tabler';
-import { linkedChecklists } from './eventLinks.ts';
+import { channelGap, linkedChecklists } from './eventLinks.ts';
 import type ExCheckRelay from './relay.ts';
 import type { EventChoice } from './types.ts';
 const props = defineProps<{
@@ -109,10 +113,14 @@ const shown = computed(() => {
 function asError(err: unknown): Error {
     return err instanceof Error ? err : new Error(String(err));
 }
+/** The channels of the checklist, to compare with those of each Event. Not known until read, and then no warning */
+const own = ref<string[] | undefined>();
+const gapOf = (event: EventChoice): string[] => channelGap(event.channelNames, own.value);
 function linked(event: EventChoice): boolean {
     return linkedChecklists(event.metadata).includes(props.checklist);
 }
 onMounted(async () => {
+    void props.relay.channels(props.checklist).then((list) => { own.value = list; }).catch(() => undefined);
     try {
         events.value = await props.relay.events();
     } catch (err) {

@@ -53,3 +53,11 @@ export function withoutChecklist(metadata: Record<string, unknown>, uid: string)
 export function eventsOf<T extends { metadata: Record<string, unknown> }>(events: T[], checklist: string): T[] {
     return events.filter(event => linkedChecklists(event.metadata).includes(checklist));
 }
+/**
+ * The channels of an Event that a checklist is not in: people in them see the Event and not the checklist. Only the channels that
+ * the user can name are compared, as the user cannot know the others
+ */
+export function channelGap(event: string[] | undefined, checklist: string[] | undefined): string[] {
+    if (!event?.length || !checklist) return [];
+    return event.filter(channel => !checklist.includes(channel));
+}

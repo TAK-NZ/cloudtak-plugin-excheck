@@ -218,38 +218,6 @@ export function taskSignature(task: ChecklistTask): string {
     ]);
 }
 
-/**
- * A template from a checklist that is running: the same columns and tasks, without who did what and when.
- * Due times relative to the start stay, absolute ones are dropped
- */
-export function toTemplate(checklist: Checklist, name: string, description: string): Checklist {
-    return {
-        details: {
-            uid: '',
-            name,
-            description,
-            startTime: '',
-            templateName: name,
-            creatorUid: '',
-            creatorCallsign: '',
-            missions: [],
-        },
-        columns: checklist.columns.map(column => ({ ...column, items: [...column.items] })),
-        tasks: checklist.tasks.map((task) => {
-            const out: ChecklistTask = {
-                uid: '',
-                number: task.number,
-                lineBreak: task.lineBreak,
-                bgColor: task.bgColor,
-                values: [...task.values],
-            };
-            if (task.lineBreakText !== undefined) out.lineBreakText = task.lineBreakText;
-            if (task.dueRelativeTime !== undefined) out.dueRelativeTime = task.dueRelativeTime;
-            return out;
-        }),
-    };
-}
-
 /** HH:MM in the user's time zone, an empty string for a time that cannot be read */
 export function clock(iso: string | undefined): string {
     if (!iso) return '';

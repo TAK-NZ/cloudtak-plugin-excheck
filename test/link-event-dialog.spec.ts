@@ -19,8 +19,8 @@ function events(): FakeEvent[] {
         { id: 'e4', name: 'Ended Event', active: false, metadata: {} },
     ];
 }
-function mountDialog(list = events()) {
-    const server = coreServer(list);
+function mountDialog(list = events(), opts: { groups?: Array<{ name: string; bitpos: number }>; checklistChannels?: string[] } = {}) {
+    const server = coreServer(list, opts);
     wrapper = mount(LinkEventDialog, { props: { relay: server.relay, checklist: CHECKLIST, name: 'Cordon' }, attachTo: document.body });
     return server;
 }
@@ -80,5 +80,24 @@ describe('linking a checklist to Events from the checklist', () => {
         mountDialog([{ id: 'e4', name: 'Ended Event', active: false, metadata: {} }]);
         await flushPromises();
         expect(document.body.textContent).toContain('There is no Event going on.');
+    });
+});
+describe('the channels of an Event, in the choice of Events', () => {
+    const groups = [{ name: 'Police', bitpos: 1 }, { name: 'FENZ', bitpos: 2 }];
+    const list = (): FakeEvent[] => [
+        { id: 'e1', name: 'Covered', active: true, metadata: {}, channels: [1] },
+        { id: 'e2', name: 'Wider', active: true, metadata: {}, channels: [1, 2] },
+    ];
+    it('says which channels of an Event the checklist is not in, for each Event that has one', async () => {
+        mountDialog(list(), { groups, checklistChannels: ['Police'] });
+        await flushPromises();
+        const text = document.body.textContent ?? '';
+        expect(text).toContain('People in FENZ see this Event but would not see the checklist');
+        expect(text.match(/would not see the checklist/g)).toHaveLength(1);
+    });
+    it('says nothing when the channels of the checklist are not known', async () => {
+        mountDialog(list(), { groups });
+        await flushPromises();
+        expect(document.body.textContent).not.toContain('would not see the checklist');
     });
 });

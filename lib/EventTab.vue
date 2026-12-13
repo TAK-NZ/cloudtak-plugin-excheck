@@ -78,6 +78,11 @@
                                 <span class='small text-secondary'>
                                     {{ row.details.templateName }} • {{ when(row.details.startTime) }} • {{ row.details.creatorCallsign }}
                                 </span>
+                                <span
+                                    v-if='gapOf(row.uid).length'
+                                    class='badge bg-yellow-lt'
+                                    :title='`People in ${gapOf(row.uid).join(", ")} see this Event, and this checklist is not in those channels, so they do not see it. Change its channels in its menu`'
+                                >Not seen by {{ gapOf(row.uid).join(", ") }}</span>
                             </div>
                         </template>
                         <span
@@ -117,6 +122,7 @@
         :missions='missions'
         :channels='channels'
         :callsign='callsign'
+        :event-channels='eventNames'
         @close='starting = false'
         @started='started'
     />
@@ -147,7 +153,7 @@ import ChecklistDialog from './ChecklistDialog.vue';
 import PickChecklistDialog from './PickChecklistDialog.vue';
 import ProgressBar from './ProgressBar.vue';
 import StartDialog from './StartDialog.vue';
-import { MAX_LINKS, linkedChecklists, withChecklist, withoutChecklist } from './eventLinks.ts';
+import { MAX_LINKS, channelGap, linkedChecklists, withChecklist, withoutChecklist } from './eventLinks.ts';
 import { PUSH_DELAY_MS, TOOL, VIEW_ROUTE } from './constants.ts';
 import { openChecklist } from './openChecklist.ts';
 import { when } from './model.ts';
@@ -197,6 +203,26 @@ let unsubscribe: (() => void) | undefined;
 let pushed: ReturnType<typeof setTimeout> | undefined;
 const changedUids = new Set<string>();
 
+/** The channels of the Event, and of each checklist it links to, by name. A checklist the user cannot read has none known, and no warning */
+const eventNames = ref<string[]>([]);
+const checklistChannels = ref<Record<string, string[]>>({});
+const gapOf = (uid: string): string[] => channelGap(eventNames.value, checklistChannels.value[uid]);
+async function loadChannels(list: string[], gen: number): Promise<void> {
+    try {
+        const names = await props.relay.eventChannelNames(props.event.id);
+        if (gen === generation) eventNames.value = names;
+    } catch {
+        // No warning then
+    }
+    await Promise.all(list.map(async (uid) => {
+        try {
+            const own = await props.relay.channels(uid);
+            if (gen === generation) checklistChannels.value = { ...checklistChannels.value, [uid]: own };
+        } catch {
+            // A checklist that cannot be read has none to compare
+        }
+    }));
+}
 const rows = computed(() => uids.value.map(uid => ({ uid, details: all.value.find(c => c.uid === uid) })));
 const candidates = computed(() => all.value.filter(c => !uids.value.includes(c.uid)));
 const atLimit = computed(() => uids.value.length >= MAX_LINKS);
@@ -243,6 +269,7 @@ async function reload(): Promise<void> {
         templates.value = tpl;
         loaded.value = true;
         loading.value = false;
+        void loadChannels(uids.value.filter(uid => list.some(c => c.uid === uid)), gen);
         await loadProgress(uids.value.filter(uid => list.some(c => c.uid === uid)), gen);
     } catch (err) {
         if (gen !== generation) return;

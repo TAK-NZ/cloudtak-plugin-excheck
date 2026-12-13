@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     clock, completeTask, dueAt, dueContext, dueLabel, filterCounts, headingText, isDone, isOverdue, parseOffset, progressOf, reopenTask, sections, span,
-    taskDetails, taskSignature, taskTitle, toTemplate, withNotes, withValues,
+    taskDetails, taskSignature, taskTitle, withNotes, withValues,
 } from '../lib/model.ts';
 import { checklist, task } from './fixtures.ts';
 
@@ -130,28 +130,6 @@ describe('changing a task', () => {
         expect(taskSignature(t)).not.toBe(taskSignature(completeTask(t, 'SAM', now)));
         expect(taskSignature(t)).not.toBe(taskSignature(withNotes(t, 'n')));
         expect(taskSignature(t)).not.toBe(taskSignature(withValues(t, ['other'])));
-    });
-});
-
-describe('templates', () => {
-    it('makes a template without who did what, notes or absolute due times', () => {
-        const list = checklist();
-        list.tasks[1].notes = 'a note';
-        list.tasks[1].dueRelativeTime = 'T+00:15';
-        const template = toTemplate(list, 'Cordon', 'A cordon');
-
-        expect(template.details).toMatchObject({ uid: '', name: 'Cordon', description: 'A cordon', startTime: '', missions: [] });
-        expect(template.columns).toEqual(list.columns);
-        expect(template.columns[1].items).not.toBe(list.columns[1].items);
-        expect(template.tasks).toHaveLength(list.tasks.length);
-        for (const t of template.tasks) {
-            expect(t.uid).toBe('');
-            for (const key of ['status', 'completeBy', 'completeDTG', 'notes', 'dueDTG', 'customStatus']) {
-                expect(key in t).toBe(false);
-            }
-        }
-        expect(template.tasks[1].dueRelativeTime).toBe('T+00:15');
-        expect(template.tasks[0]).toMatchObject({ lineBreak: true, lineBreakText: 'Phase 1' });
     });
 });
 

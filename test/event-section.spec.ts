@@ -130,3 +130,31 @@ describe('the tab of an Event, as it is drawn inside the Details', () => {
         expect(wrapper.text()).toContain('Start checklist');
     });
 });
+describe('a checklist that is not in all the channels of its Event', () => {
+    const relayWith = (eventChannels: string[], own: string[] | Error) => Object.assign(stubRelay(), {
+        eventChannelNames: vi.fn(async () => eventChannels),
+        channels: vi.fn(async () => { if (own instanceof Error) throw own; return own; }),
+    }) as unknown as ExCheckRelay;
+    it('says which channels of the Event it is not in', async () => {
+        wrapper = mount(EventTab, { props: { api, relay: relayWith(['Police', 'FENZ'], ['Police']), event: event() }, attachTo: document.body });
+        await flushPromises();
+        expect(wrapper.text()).toContain('Not seen by FENZ');
+    });
+    it('says nothing when it is in all of them, or when its channels cannot be read, or when the Event has none the user can name', async () => {
+        for (const relay of [relayWith(['Police'], ['Police', 'FENZ']), relayWith(['Police'], new Error('403')), relayWith([], ['Police'])]) {
+            wrapper = mount(EventTab, { props: { api, relay, event: event() }, attachTo: document.body });
+            await flushPromises();
+            expect(wrapper.text()).not.toContain('Not seen by');
+            wrapper.unmount();
+        }
+    });
+    it('starts a checklist for the Event in the channels of the Event', async () => {
+        wrapper = mount(EventTab, { props: { api, relay: relayWith(['Police'], ['Police']), event: event() }, attachTo: document.body });
+        await flushPromises();
+        [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Start checklist')?.click();
+        await flushPromises();
+        const ticked = [...document.body.querySelectorAll('.channel-list label')].filter(l => l.querySelector('input')?.checked).map(l => l.querySelector('.channel-name')?.textContent?.trim());
+        expect(ticked).toEqual(['Police']);
+        expect(document.body.textContent).toContain('The channels of the Event are ticked to begin with');
+    });
+});

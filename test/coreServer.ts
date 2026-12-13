@@ -1,7 +1,8 @@
 import { vi } from 'vitest';
 import ExCheckRelay from '../lib/relay.ts';
 import type { EventChoice, Host } from '../lib/types.ts';
-export type FakeEvent = EventChoice & { locked?: boolean };
+/** An Event as the API keeps it: `channels` are numbers, which the groups route turns into names */
+export type FakeEvent = Omit<EventChoice, 'channelNames'> & { locked?: boolean; channels?: number[] };
 function json(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
@@ -10,7 +11,7 @@ function json(body: unknown, status = 200): Response {
  * path for one Event, and a metadata that replaces the one the Event has. A request the real route would refuse is refused, so a
  * test with this server fails where the real server would. The rules are the ones api/test/core-event.srv.test.ts holds the route to
  */
-export function coreServer(events: FakeEvent[], opts: { startUid?: string; missionStatus?: number } = {}) {
+export function coreServer(events: FakeEvent[], opts: { startUid?: string; missionStatus?: number; groups?: Array<{ name: string; bitpos: number }>; checklistChannels?: string[] } = {}) {
     const requests: Array<{ method: string; path: string; body?: unknown }> = [];
     const host: Host = {
         origin: () => 'https://cot.test',
@@ -20,6 +21,9 @@ export function coreServer(events: FakeEvent[], opts: { startUid?: string; missi
             const method = init?.method ?? 'GET';
             const body = init?.body ? JSON.parse(String(init.body)) : undefined;
             requests.push({ method, path: url.pathname + url.search, body });
+            if (url.pathname === '/api/marti/group' && method === 'GET') {
+                return json({ data: (opts.groups ?? []).flatMap(g => ['IN', 'OUT'].map(direction => ({ ...g, direction, active: true }))) });
+            }
             if (url.pathname === '/api/core/event' && method === 'GET') {
                 const limit = Number(url.searchParams.get('limit') ?? 10);
                 const page = Number(url.searchParams.get('page') ?? 0);
@@ -30,6 +34,9 @@ export function coreServer(events: FakeEvent[], opts: { startUid?: string; missi
                 const sorted = order === 'desc' ? [...events] : [...events].reverse();
                 const items = sorted.slice(page * limit, (page + 1) * limit);
                 return json({ total: events.length, items: items.map(e => ({ ...e, ended: e.active ? null : '2026-12-01T00:00:00.000Z' })) });
+            }
+            if (method === 'GET' && /^\/api\/marti\/excheck\/checklist\/[^/]+\/channels$/.test(url.pathname)) {
+                return opts.checklistChannels ? json({ channels: opts.checklistChannels }) : json({ status: 404, message: 'Not found' }, 404);
             }
             // The relay of the ExCheck API, for the dialogs that start a checklist
             if (method === 'POST' && /^\/api\/marti\/excheck\/template\/[^/]+\/start$/.test(url.pathname)) {

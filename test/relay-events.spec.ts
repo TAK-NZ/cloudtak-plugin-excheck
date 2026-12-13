@@ -15,15 +15,16 @@ describe('the Events as the relay reads them', () => {
         const events = await relay.events();
         expect(events).toHaveLength(115);
         expect(events[0].id).toBe('e0');
-        expect(requests.map(r => new URL(`https://x${r.path}`).searchParams.get('page'))).toEqual(['0', '1', '2']);
+        expect(requests.filter(r => r.path.startsWith('/api/core/event?')).map(r => new URL(`https://x${r.path}`).searchParams.get('page'))).toEqual(['0', '1', '2']);
     });
     it('keeps the list for a few seconds, asks once for several callers at once, and reads again when asked to', async () => {
         const { relay, requests } = coreServer(many(4));
+        const listed = () => requests.filter(r => r.path.startsWith('/api/core/event?')).length;
         await Promise.all([relay.events(), relay.events(), relay.events()]);
         await relay.events();
-        expect(requests).toHaveLength(1);
+        expect(listed()).toBe(1);
         await relay.events(true);
-        expect(requests).toHaveLength(2);
+        expect(listed()).toBe(2);
     });
     it('reads the list again after a link is changed', async () => {
         const { relay, requests } = coreServer(many(4));
@@ -66,5 +67,26 @@ describe('linking a checklist to an Event', () => {
     it('passes on the refusal of the server', async () => {
         const server = coreServer([{ id: 'e1', name: 'Flood', active: true, metadata: {}, locked: true }]);
         await expect(server.relay.linkEvent('e1', A, true)).rejects.toMatchObject({ status: 403, message: 'You cannot change this Event' });
+    });
+});
+describe('the channels of an Event, by name', () => {
+    const groups = [{ name: 'Police', bitpos: 3 }, { name: 'FENZ', bitpos: 9 }, { name: 'Fire', bitpos: 12 }];
+    it('names the channels the user is in, and leaves out the ones the user has no name for', async () => {
+        const { relay } = coreServer([{ id: 'e1', name: 'Flood', active: true, metadata: {}, channels: [3, 9, 77] }], { groups });
+        expect((await relay.events())[0].channelNames).toEqual(['Police', 'FENZ']);
+        expect(await relay.eventChannelNames('e1')).toEqual(['Police', 'FENZ']);
+    });
+    it('names none when the channels cannot be read, and the Events are listed as before', async () => {
+        const { relay } = coreServer([{ id: 'e1', name: 'Flood', active: true, metadata: {}, channels: [3] }]);
+        const [event] = await relay.events();
+        expect(event.name).toBe('Flood');
+        expect(event.channelNames).toEqual([]);
+    });
+    it('asks for the names of the channels once for a minute', async () => {
+        const { relay, requests } = coreServer([{ id: 'e1', name: 'Flood', active: true, metadata: {}, channels: [3] }], { groups });
+        await relay.events();
+        await relay.eventChannelNames('e1');
+        await relay.channelNamesByNumber();
+        expect(requests.filter(r => r.path.startsWith('/api/marti/group'))).toHaveLength(1);
     });
 });

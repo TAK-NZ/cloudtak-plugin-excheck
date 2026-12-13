@@ -36,12 +36,21 @@
             </div>
             <div class='d-flex mt-3'>
                 <button
+                    v-if='!stoppedWithNote'
                     class='btn btn-secondary'
                     @click='emit("close")'
                 >
                     Cancel
                 </button>
                 <button
+                    v-if='stoppedWithNote'
+                    class='btn btn-primary ms-auto'
+                    @click='emit("stopped")'
+                >
+                    Close
+                </button>
+                <button
+                    v-else
                     class='btn btn-danger ms-auto'
                     :disabled='busy'
                     @click='stop'
@@ -56,6 +65,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { TablerAlert, TablerModal } from '@tak-ps/vue-tabler';
 import { IconDownload } from '@tabler/icons-vue';
+import { eventsOf } from './eventLinks.ts';
 import type ExCheckRelay from './relay.ts';
 
 const props = defineProps<{ relay: ExCheckRelay; checklist: string; name: string }>();
@@ -77,11 +87,45 @@ onMounted(async () => {
         // The sentence is then without the list
     }
 });
+/** The checklist is stopped but is still on an Event, which the dialog says, so that it is not left as a stopped one there */
+const stoppedWithNote = ref(false);
+/**
+ * Take the stopped checklist off the Events that have it, which would otherwise list it as one that was stopped. Answers what could
+ * not be done, in words
+ */
+async function takeOffEvents(): Promise<{ failed: string[]; unread?: string }> {
+    let events;
+    try {
+        events = await props.relay.events(true);
+    } catch (err) {
+        return { failed: [], unread: err instanceof Error ? err.message : String(err) };
+    }
+    const failed: string[] = [];
+    for (const event of eventsOf(events, props.checklist)) {
+        try {
+            await props.relay.linkEvent(event.id, props.checklist, false, event.name);
+        } catch (err) {
+            failed.push(`the Event ${event.name} (${err instanceof Error ? err.message : String(err)})`);
+        }
+    }
+    return { failed };
+}
 async function stop(): Promise<void> {
     busy.value = true;
     error.value = undefined;
     try {
         await props.relay.stop(props.checklist);
+        const { failed, unread } = await takeOffEvents();
+        if (unread) {
+            stoppedWithNote.value = true;
+            error.value = new Error(`The checklist was stopped. The Events could not be read (${unread}), so it may still be listed on one of them as stopped. Unlink it there`);
+            return;
+        }
+        if (failed.length) {
+            stoppedWithNote.value = true;
+            error.value = new Error(`The checklist was stopped, but could not be taken off ${failed.join(' and ')}. Unlink it there`);
+            return;
+        }
         emit('stopped');
     } catch (err) {
         error.value = err instanceof Error ? err : new Error(String(err));

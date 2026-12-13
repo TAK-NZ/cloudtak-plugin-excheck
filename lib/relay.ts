@@ -22,6 +22,16 @@ type Options = {
 /** The relay's answer to a start, create or template request that carries a UID */
 type UidAnswer = { uid: string };
 
+/** The names of channels given by number, leaving out those the user has no name for */
+function namesOf(channels: unknown, names: Map<number, string>): string[] {
+    if (!Array.isArray(channels)) return [];
+    const out: string[] = [];
+    for (const number of channels) {
+        const name = typeof number === 'number' ? names.get(number) : undefined;
+        if (name && !out.includes(name)) out.push(name);
+    }
+    return out;
+}
 export default class ExCheckRelay {
     host: Host;
 
@@ -115,13 +125,41 @@ export default class ExCheckRelay {
         if (on && linkedChecklists(current).length >= MAX_LINKS) throw new Error(`${name} has as many checklists as it can have`);
         await this.setEventMetadata(event, on ? withChecklist(current, checklist) : withoutChecklist(current, checklist));
     }
+    private groupsKept?: { at: number; value: Map<number, string> };
+    /**
+     * The names of the channels the user is in, by the number the Events keep them by. Kept for a minute. Empty when they cannot be read,
+     * which leaves the channels of an Event unnamed
+     */
+    async channelNamesByNumber(): Promise<Map<number, string>> {
+        if (this.groupsKept && Date.now() - this.groupsKept.at < 60000) return this.groupsKept.value;
+        const value = new Map<number, string>();
+        try {
+            const body = await this.send<{ data?: Array<{ name?: unknown; bitpos?: unknown }> }>('/api/marti/group?useCache=true');
+            for (const group of body.data ?? []) {
+                if (typeof group.name === 'string' && typeof group.bitpos === 'number') value.set(group.bitpos, group.name);
+            }
+        } catch {
+            return value;
+        }
+        this.groupsKept = { at: Date.now(), value };
+        return value;
+    }
+    /** The names of the channels an Event is shared with, those that the user is in */
+    async eventChannelNames(event: string): Promise<string[]> {
+        const [body, names] = await Promise.all([
+            this.send<{ channels?: unknown }>(`/api/core/event/${encodeURIComponent(event)}`),
+            this.channelNamesByNumber(),
+        ]);
+        return namesOf(body.channels, names);
+    }
     private async readEvents(): Promise<EventChoice[]> {
+        const names = await this.channelNamesByNumber();
         // The server allows at most 100 to a page. Ended Events are in the list too, so a few pages are read, newest first
         const pages = 5;
         const size = 100;
         const out: EventChoice[] = [];
         for (let page = 0; page < pages; page++) {
-            const body = await this.send<{ items?: Array<Partial<EventChoice>> }>(`/api/core/event?limit=${size}&page=${page}&sort=created&order=desc`);
+            const body = await this.send<{ items?: Array<Partial<EventChoice> & { channels?: unknown }> }>(`/api/core/event?limit=${size}&page=${page}&sort=created&order=desc`);
             const items = body.items ?? [];
             for (const item of items) {
                 if (typeof item.id !== 'string' || typeof item.name !== 'string' || item.active === false) continue;
@@ -130,6 +168,7 @@ export default class ExCheckRelay {
                     name: item.name,
                     active: true,
                     metadata: item.metadata && typeof item.metadata === 'object' ? item.metadata : {},
+                    channelNames: namesOf(item.channels, names),
                 });
             }
             if (items.length < size) break;
