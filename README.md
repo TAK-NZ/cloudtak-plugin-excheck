@@ -29,7 +29,7 @@ The plan and what is not built yet are in TAK-NZ/CloudTAK#319.
 
 ## Requirements
 
-The [TAK-NZ CloudTAK fork](https://github.com/TAK-NZ/CloudTAK) with the ExCheck relay (`/api/marti/excheck`) and its plugin extension points (tabs on a Data Sync and on an Event, rows on the cards of the Event Board, rules for Event Board columns), and a TAK Server that answers `/Marti/api/excheck` on its API port. The plugin has no artwork and adds no dependency to the app.
+The [TAK-NZ CloudTAK fork](https://github.com/TAK-NZ/CloudTAK) with the ExCheck relay (`/api/marti/excheck`) and its plugin extension points (tabs on a Data Sync and on an Event, rows on the cards of the Event Board, rules for Event Board columns), and a TAK Server that answers `/Marti/api/excheck` on its API port. The plugin has no artwork and adds no dependency to the app. Times are shown by the app's formatter (`api.time`), in the time zone and on the clock of the user's settings, when the app has it, and in the device's own way when it does not.
 
 ## Install
 

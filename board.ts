@@ -3,6 +3,7 @@ import type { PluginAPI, PluginInstance } from '@tak-ps/cloudtak';
 import ExCheckRelay from './lib/relay.ts';
 import ProgressStore from './lib/progressStore.ts';
 import { addColumnRule, addEventParts } from './lib/boardParts.ts';
+import { useHostTime } from './lib/hostTime.ts';
 import { host } from './lib/host.ts';
 /**
  * The part of the plugin that runs on the Event Board page, which has no map and no menu: the Checklists tab of an Event, the
@@ -20,6 +21,7 @@ export default class ExCheckBoardPlugin implements PluginInstance {
     }
     static async install(app: App, api: PluginAPI): Promise<PluginInstance> {
         void app;
+        useHostTime(api);
         return new ExCheckBoardPlugin(api);
     }
     async enable(): Promise<void> {

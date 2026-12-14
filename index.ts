@@ -10,6 +10,7 @@ import ExCheckRelay from './lib/relay.ts';
 import ProgressStore from './lib/progressStore.ts';
 import { addColumnRule, addEventParts } from './lib/boardParts.ts';
 import { host } from './lib/host.ts';
+import { useHostTime } from './lib/hostTime.ts';
 import { wrap } from './lib/wrap.ts';
 import {
     EDIT_TEMPLATE_PATH, EDIT_TEMPLATE_ROUTE, LIST_PATH, LIST_ROUTE, MENU_KEY, MISSION_TAB_KEY, NEW_TEMPLATE_PATH, NEW_TEMPLATE_ROUTE, VIEW_PATH, VIEW_ROUTE,
@@ -35,6 +36,7 @@ export default class ExCheckPlugin implements PluginInstance {
 
     static async install(app: App, api: PluginAPI): Promise<PluginInstance> {
         void app;
+        useHostTime(api);
         return new ExCheckPlugin(api);
     }
 

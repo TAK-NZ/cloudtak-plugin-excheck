@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { PluginAPI } from '@tak-ps/cloudtak';
+import { useHostTime } from '../lib/hostTime.ts';
 import {
     clock, completeTask, dueAt, dueContext, dueLabel, filterCounts, headingText, isDone, isOverdue, parseOffset, progressOf, reopenTask, sections, span,
-    taskDetails, taskSignature, taskTitle, withNotes, withValues,
+    taskDetails, taskSignature, taskTitle, when, withNotes, withValues,
 } from '../lib/model.ts';
 import { checklist, task } from './fixtures.ts';
 
@@ -141,6 +143,25 @@ describe('clock', () => {
     });
 });
 
+describe('the times of the app', () => {
+    afterEach(() => useHostTime({} as PluginAPI));
+    const formatter = (input: string | number | Date, format = 'full') => `${format}:${new Date(input).toISOString()}`;
+    it('are used for a time of day and for a date and time, when the app has a formatter', () => {
+        useHostTime({ time: { format: formatter } } as unknown as PluginAPI);
+        expect(clock('2026-12-12T09:52:00.000Z')).toBe('time:2026-12-12T09:52:00.000Z');
+        expect(when('2026-12-12T09:52:00.000Z')).toBe('short:2026-12-12T09:52:00.000Z');
+    });
+    it('still give nothing for a time that cannot be read', () => {
+        useHostTime({ time: { format: formatter } } as unknown as PluginAPI);
+        expect(clock('soon')).toBe('');
+        expect(when(undefined)).toBe('');
+    });
+    it('are the device\'s own when the app has no formatter, as in an older CloudTAK', () => {
+        useHostTime({} as PluginAPI);
+        expect(when('2026-12-12T09:52:00.000Z')).toMatch(/\d/);
+        expect(clock('2026-12-12T09:52:00.000Z')).toMatch(/\d/);
+    });
+});
 describe('a time after the start', () => {
     it('reads hours and minutes, with or without T+ and seconds, and minutes or hours with a unit', () => {
         const minutes = (n: number) => n * 60000;

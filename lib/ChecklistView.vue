@@ -160,6 +160,7 @@ import {
     completeTask, dueContext, filterCounts, progressOf, reopenTask, sections, taskSignature, withNotes, withValues, when,
 } from './model.ts';
 import type { Filter } from './model.ts';
+import { hostTime } from './hostTime.ts';
 import { eventsOf } from './eventLinks.ts';
 import type { EventChoice } from './types.ts';
 import { RelayError } from './relay.ts';
@@ -224,7 +225,7 @@ let pushed: ReturnType<typeof setTimeout> | undefined;
 const progress = computed(() => checklist.value ? progressOf(checklist.value, now.value) : { total: 0, done: 0, overdue: 0 });
 const counts = computed(() => checklist.value ? filterCounts(checklist.value, now.value) : { all: 0, open: 0, overdue: 0, done: 0 });
 const shown = computed(() => checklist.value ? sections(checklist.value, filter.value, now.value) : []);
-const readClock = computed(() => readAt.value ? readAt.value.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
+const readClock = computed(() => readAt.value ? (hostTime(readAt.value, 'time') ?? readAt.value.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })) : '');
 
 function asError(err: unknown): Error {
     return err instanceof Error ? err : new Error(String(err));

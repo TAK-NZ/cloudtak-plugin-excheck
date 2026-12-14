@@ -1,3 +1,4 @@
+import { hostTime } from './hostTime.ts';
 import type { Checklist, ChecklistColumn, ChecklistProgress, ChecklistTask } from './types.ts';
 
 /** Pure functions over the checklist model: what is done, what is late, and the changes a user makes to a task */
@@ -218,18 +219,18 @@ export function taskSignature(task: ChecklistTask): string {
     ]);
 }
 
-/** HH:MM in the user's time zone, an empty string for a time that cannot be read */
+/** The time of day, in the time zone and on the clock of the settings of the app (the device's in a CloudTAK without them). An empty string for a time that cannot be read */
 export function clock(iso: string | undefined): string {
     if (!iso) return '';
     const at = new Date(iso);
     if (Number.isNaN(at.getTime())) return '';
-    return at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return hostTime(at, 'time') ?? at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-/** A date and time for a list, in the user's time zone. An empty string for a time that cannot be read */
+/** A date and time for a list, in the time zone and on the clock of the settings of the app (the device's in a CloudTAK without them). An empty string for a time that cannot be read */
 export function when(iso: string | undefined): string {
     if (!iso) return '';
     const at = new Date(iso);
     if (Number.isNaN(at.getTime())) return '';
-    return at.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return hostTime(at, 'short') ?? at.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
