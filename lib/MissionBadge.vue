@@ -1,23 +1,32 @@
 <template>
-    <button
-        type='button'
-        class='badge border-0 d-inline-flex align-items-center gap-1 cursor-pointer'
-        :class='error ? "bg-red-lt" : "bg-blue-lt"'
-        :title='error ? error : `Open the Data Sync ${name}`'
-        :disabled='busy'
-        @click.stop='open'
-    >
-        <IconCloudPin
-            :size='14'
-            stroke='1.5'
-        />{{ name }}
-    </button>
+    <span class='d-inline-flex align-items-center gap-2'>
+        <button
+            type='button'
+            class='badge border-0 d-inline-flex align-items-center gap-1 cursor-pointer'
+            :class='error ? "bg-red-lt" : "bg-blue-lt"'
+            :title='error ? error : `Open the Data Sync ${name}`'
+            :disabled='busy'
+            @click.stop='open'
+        >
+            <IconCloudPin
+                :size='14'
+                stroke='1.5'
+            />{{ name }}
+        </button>
+        <span
+            v-if='note'
+            class='small text-secondary'
+            role='status'
+            v-text='note'
+        />
+    </span>
 </template>
 <script setup lang='ts'>
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { IconCloudPin } from '@tabler/icons-vue';
 import { openInApp } from './openChecklist.ts';
+import { useOpenedNote } from './useOpenedNote.ts';
 import type ExCheckRelay from './relay.ts';
 
 const props = defineProps<{
@@ -30,6 +39,7 @@ const props = defineProps<{
 
 const router = useRouter();
 const busy = ref(false);
+const { note, track } = useOpenedNote();
 const error = ref('');
 
 async function open(): Promise<void> {
@@ -49,6 +59,6 @@ async function open(): Promise<void> {
         }
     }
 
-    openInApp(router, `/menu/missions/${guid}`);
+    await track(openInApp(router, `/menu/missions/${guid}`));
 }
 </script>
