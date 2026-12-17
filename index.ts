@@ -11,6 +11,7 @@ import ProgressStore from './lib/progressStore.ts';
 import { addColumnRule, addEventParts } from './lib/boardParts.ts';
 import { host } from './lib/host.ts';
 import { useHostTime } from './lib/hostTime.ts';
+import { listenForOpens } from './lib/map-link.ts';
 import { wrap } from './lib/wrap.ts';
 import {
     EDIT_TEMPLATE_PATH, EDIT_TEMPLATE_ROUTE, LIST_PATH, LIST_ROUTE, MENU_KEY, MISSION_TAB_KEY, NEW_TEMPLATE_PATH, NEW_TEMPLATE_ROUTE, VIEW_PATH, VIEW_ROUTE,
@@ -25,6 +26,7 @@ export default class ExCheckPlugin implements PluginInstance {
     relay: ExCheckRelay;
     progress: ProgressStore;
     private undoBoard: Array<() => void> = [];
+    private stopListening?: () => void;
 
     constructor(api: PluginAPI) {
         this.api = api;
@@ -80,6 +82,8 @@ export default class ExCheckPlugin implements PluginInstance {
         });
 
         // Each of these needs a part of the app that an older CloudTAK does not have. The plugin works without it
+        // The Event Board page opens an Event, a Data Sync or a checklist in this tab, when it is the map tab that is open, instead of a new one
+        this.optional('the opening of pages from the Event Board', () => { this.stopListening = listenForOpens((path) => { void this.api.router.push(path); }); });
         this.optional('the tab on a Data Sync', () => this.addMissionTab());
         this.optional('the tab and card row of an Event', () => this.undoBoard.push(addEventParts(this.api, this.relay, this.progress)));
         this.optional('the rule of a Column', () => this.undoBoard.push(addColumnRule(this.api, this.relay)));
@@ -105,6 +109,8 @@ export default class ExCheckPlugin implements PluginInstance {
     }
     async disable(): Promise<void> {
         for (const undo of this.undoBoard.splice(0)) undo();
+        this.stopListening?.();
+        this.stopListening = undefined;
         try {
             this.api.missionTabs.remove(MISSION_TAB_KEY);
         } catch {
